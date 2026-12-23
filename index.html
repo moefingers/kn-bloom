@@ -659,7 +659,7 @@
   function countCycleFrames(c, frameMs) {
     var sim = freshState(c), done = false, total = 0;
     sim.onCycle = function () { done = true; };
-    while (!done && total <= FRAME_CAP) {
+    while (!done && total < FRAME_CAP) {
       advance(sim, frameMs, c);
       total++;
     }
@@ -673,8 +673,28 @@
 
   function setStatus(t) { expStatus.textContent = t; }
 
+  // One export at a time: taken before the first wait, given back however it ends.
   async function doExport() {
     if (exporting) return;
+    exporting = true;
+    cancelExport = false;
+    document.body.classList.add('exporting');
+    expBtn.disabled = true;
+    expProg.hidden = false;
+    expFill.style.width = '0%';
+    try {
+      await renderExport();
+    } catch (e) {
+      setStatus('Export failed (' + (e && e.message || e) + '). A smaller size or a lower frame rate needs less memory.');
+    } finally {
+      exporting = false;
+      document.body.classList.remove('exporting');
+      expBtn.disabled = false;
+      expProg.hidden = true;
+    }
+  }
+
+  async function renderExport() {
     var c = JSON.parse(JSON.stringify(cfg));
     var fps = parseInt(document.getElementById('expFps').value, 10);
     var size = parseInt(document.getElementById('expSize').value, 10);
@@ -696,13 +716,6 @@
       setStatus('One cycle exceeds ' + FRAME_CAP + ' frames at ' + fps + ' fps. Lower the fps or shorten the durations and pauses.');
       return;
     }
-
-    exporting = true;
-    cancelExport = false;
-    document.body.classList.add('exporting');
-    expBtn.disabled = true;
-    expProg.hidden = false;
-    expFill.style.width = '0%';
 
     var es = freshState(c);
     var done = false;
@@ -754,11 +767,6 @@
         ', ' + (frames.length / fps).toFixed(1) + 's loop.' +
         (fps > 60 ? ' Heads up: many viewers clamp frame delays under ~10ms, so this file may play slower than intended.' : ''));
     }
-
-    exporting = false;
-    document.body.classList.remove('exporting');
-    expBtn.disabled = false;
-    expProg.hidden = true;
   }
 
   expBtn.addEventListener('click', function () { doExport(); });
