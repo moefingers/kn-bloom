@@ -1,0 +1,35 @@
+# Checks a pull request before it can reach `shepherd`, where a push deploys
+# the public site. It runs the pull request's own code, a fork's included, so
+# it gets a read-only token and no secret. Keep it on `pull_request`:
+# `pull_request_target` would hand that code this repository's rights.
+name: Check
+
+on:
+  pull_request:
+    branches: [shepherd]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the pnpm that package.json's `packageManager` names, then
+      # Node, then the dependencies, exactly as pnpm-lock.yaml has them.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm smoke

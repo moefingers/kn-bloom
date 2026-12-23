@@ -1,0 +1,25 @@
+# Weekly pull requests that keep the actions and the npm packages current.
+# A release waits three days before it is proposed, so one that is withdrawn
+# early never gets here. The prefixes make Conventional Commits:
+# "ci(deps): …" and "chore(deps-dev): …".
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: ci
+      include: scope
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope

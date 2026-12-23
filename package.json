@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.1.0",
   "type": "module",
-  "packageManager": "pnpm@11.9.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=22"
   },
@@ -11,6 +11,7 @@
     "dev": "node build/serve.mjs",
     "build": "node build/build.mjs",
     "check": "node build/check.mjs",
+    "smoke": "node build/smoke.mjs",
     "prepare": "husky",
     "release:patch": "pnpm version patch -m \"chore(release): v%s\" && git push --follow-tags",
     "release:minor": "pnpm version minor -m \"chore(release): v%s\" && git push --follow-tags",

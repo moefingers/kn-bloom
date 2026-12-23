@@ -5,25 +5,27 @@ on:
     tags:
       - 'v*.*.*'
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Creating the release needs `contents: write`. Only that step is handed
+    # the token: checkout doesn't leave it in git's config for the others.
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      # pnpm version comes from package.json `packageManager`. Installs
-      # Node 24 and runs `pnpm install --frozen-lockfile` in the same step.
-      # Pinned exactly: `require-lockfile` landed in v2.1.0 and the floating
-      # `v2` tag still points at v2.0.2, which ignores it. Move back to `v2`
-      # once upstream advances the tag.
-      - uses: pnpm/setup@v2.1.0
+      # Installs the pnpm that package.json's `packageManager` names, then
+      # Node, then the dependencies, exactly as pnpm-lock.yaml has them.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true
           require-lockfile: true
 
@@ -41,8 +43,10 @@ jobs:
 
       - run: pnpm build
 
-      # The build already refuses to emit a file with remote references;
-      # this only proves the file exists and names the released asset.
+      - run: pnpm smoke
+
+      # The build and the smoke test have judged the file by now; this only
+      # proves it exists and names the released asset.
       - name: Verify build artifact exists
         run: |
           if [ ! -f dist/index.html ]; then
