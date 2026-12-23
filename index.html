@@ -867,19 +867,26 @@
   var saveTimer = null;
   function choose(key) { chosen[key] = true; stale = true; saveStored(); }
   function saveStored() {
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () {
-      var c = {};
-      for (var k in chosen) if (k in cfg) c[k] = cfg[k];
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify({
-          c: c,
-          fps: chosen.fps ? $('expFps').value : undefined,
-          size: chosen.size ? $('expSize').value : undefined
-        }));
-      } catch (e) {}
-    }, 250);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(writeStored, 250);
   }
+  function writeStored() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    var c = {};
+    for (var k in chosen) if (k in cfg) c[k] = cfg[k];
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        c: c,
+        fps: chosen.fps ? $('expFps').value : undefined,
+        size: chosen.size ? $('expSize').value : undefined
+      }));
+    } catch (e) {}
+  }
+  // A change still waiting is written before the page goes. A phone may only ever hide it.
+  function flushStored() { if (saveTimer) writeStored(); }
+  window.addEventListener('pagehide', flushStored);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushStored(); });
 
   function setSelect(id, v) {
     var el = $(id);
@@ -928,10 +935,15 @@
     var minEl = $('minN'), maxEl = $('maxN'), seamEl = $('seamN'), dirEl = $('seamDir');
     var minOut = $('minNVal'), maxOut = $('maxNVal'), seamOut = $('seamNVal');
     var upOpt = dirEl.options[0], downOpt = dirEl.options[1];
-    // Each of the four can move the others, so a change to one stores them all.
+    // cfg keeps the seam and direction asked for; the controls show what the range
+    // allows of them (as seamOf and seamDirOf do), so widening it again restores them.
+    cfg.seamN = Math.round(parseFloat(seamEl.value));
+    cfg.seamDir = parseInt(dirEl.value, 10);
     function change(mover) {
+      if (mover === 'seam') { cfg.seamN = Math.round(parseFloat(seamEl.value)); choose('seamN'); }
+      else if (mover === 'dir') { cfg.seamDir = parseInt(dirEl.value, 10); choose('seamDir'); }
+      else { choose('minN'); choose('maxN'); }  // either can push the other
       apply(mover);
-      choose('minN'); choose('maxN'); choose('seamN'); choose('seamDir');
     }
     function apply(mover) {
       var lo = Math.round(parseFloat(minEl.value));
@@ -942,21 +954,17 @@
       }
       cfg.minN = lo; cfg.maxN = hi;
 
-      var seam = Math.max(lo, Math.min(hi, Math.round(parseFloat(seamEl.value))));
+      var seam = seamOf(cfg);
       seamEl.min = String(lo);
       seamEl.max = String(hi);
       seamEl.value = String(seam);
-      cfg.seamN = seam;
 
       // The ends of the loop each leave only one way out.
       var open = lo < hi;
       downOpt.disabled = open && seam <= lo;
       upOpt.disabled = open && seam >= hi;
-      var dir = (parseInt(dirEl.value, 10) < 0) ? -1 : 1;
-      if (seam <= lo && open) dir = 1;
-      else if (seam >= hi && open) dir = -1;
+      var dir = open ? seamDirOf(cfg) : cfg.seamDir;
       dirEl.value = String(dir);
-      cfg.seamDir = dir;
 
       minOut.textContent = String(lo);
       maxOut.textContent = String(hi);
@@ -1012,6 +1020,7 @@
   $('resetBtn').addEventListener('click', function () { resetState(st, cfg); stale = true; });
   $('defaultsBtn').addEventListener('click', function () {
     clearTimeout(saveTimer);
+    saveTimer = null;
     try {
       localStorage.removeItem(STORE_KEY);
       localStorage.removeItem(LEGACY_KEY);
