@@ -473,6 +473,35 @@
     return h1 + d / 2;
   }
 
+  // The glow of the blended chords, in one pass: each chord in its glow's color on a
+  // layer, and the layer drawn once, blurred. A shadow for each chord is a blur for
+  // each, 276 of them at 24 points. A shadow of 14 is a blur of 7.
+  var glowCv = null;
+  function drawChordGlow(g, pts, c, fade, blur) {
+    if (!glowCv) glowCv = document.createElement('canvas');
+    var w = g.canvas.width, h = g.canvas.height, lg = glowCv.getContext('2d');
+    if (glowCv.width !== w || glowCv.height !== h) { glowCv.width = w; glowCv.height = h; }
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+    lg.clearRect(0, 0, w, h);
+    lg.setTransform(g.getTransform());
+    lg.lineWidth = c.lineW;
+    lg.lineCap = 'round';
+    for (var a = 0; a < pts.length; a++)
+      for (var b = a + 1; b < pts.length; b++) {
+        lg.globalAlpha = c.lineAlpha * (b === pts.length - 1 ? fade : 1);
+        lg.strokeStyle = hslColor(midHue(pointHue(a, c), pointHue(b, c)));
+        lg.beginPath();
+        lg.moveTo(pts[a][0], pts[a][1]);
+        lg.lineTo(pts[b][0], pts[b][1]);
+        lg.stroke();
+      }
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.filter = 'blur(' + blur + 'px)';
+    g.drawImage(glowCv, 0, 0);
+    g.restore();
+  }
+
   function draw(g, w, h, s, c, paintBg) {
     if (paintBg) { g.fillStyle = c.bg; g.fillRect(0, 0, w, h); }
     else g.clearRect(0, 0, w, h);
@@ -514,10 +543,13 @@
 
     if (pts.length > 1) {
       if (c.multiOn && c.blendLines) {
+        // Safari's canvas has no filter: there each chord casts its own shadow.
+        var shadows = c.lineGlow > 0 && !('filter' in g);
+        if (c.lineGlow > 0 && !shadows) drawChordGlow(g, pts, c, transient ? fade : 1, c.lineGlow * px / 2);
         g.save();
         g.lineWidth = c.lineW;
         g.lineCap = 'round';
-        if (c.lineGlow > 0) g.shadowBlur = c.lineGlow * px;
+        if (shadows) g.shadowBlur = c.lineGlow * px;
         for (var a = 0; a < pts.length; a++)
           for (var b = a + 1; b < pts.length; b++) {
             g.globalAlpha = c.lineAlpha * ((transient && b === last) ? fade : 1);
@@ -528,7 +560,7 @@
             grad.addColorStop(0.5, mid);
             grad.addColorStop(1, pointColor(b, c));
             g.strokeStyle = grad;
-            if (c.lineGlow > 0) g.shadowColor = mid;
+            if (shadows) g.shadowColor = mid;
             g.beginPath();
             g.moveTo(pts[a][0], pts[a][1]);
             g.lineTo(pts[b][0], pts[b][1]);
