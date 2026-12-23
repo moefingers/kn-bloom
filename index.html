@@ -85,7 +85,7 @@
   .bar{height:6px; border-radius:999px; background:var(--hair); overflow:hidden; margin:12px 0 8px}
   .bar i{display:block; height:100%; width:var(--done,0); background:var(--accent)}
 
-  body.exporting .panel .group:not(.export-group){opacity:.4; pointer-events:none}
+  body.exporting .panel .group:not(.export-group){opacity:.4}
 
   #exitPres{
     position:fixed; top:14px; right:16px; z-index:60; display:none;
@@ -710,14 +710,20 @@
     expBar.setAttribute('aria-valuenow', pct);
   }
 
+  function setExporting(on) {
+    exporting = on;
+    document.body.classList.toggle('exporting', on);
+    // Greyed out for the pointer, the keyboard and a screen reader alike.
+    document.querySelectorAll('.panel .group:not(.export-group)').forEach(function (g) { g.inert = on; });
+    expBtn.disabled = on;
+    expProg.hidden = !on;
+  }
+
   // One export at a time: taken before the first wait, given back however it ends.
   async function doExport() {
     if (exporting) return;
-    exporting = true;
+    setExporting(true);
     cancelExport = false;
-    document.body.classList.add('exporting');
-    expBtn.disabled = true;
-    expProg.hidden = false;
     setProgress(0);
     saidAt = -Infinity;
     try {
@@ -725,10 +731,7 @@
     } catch (e) {
       setStatus('Export failed (' + (e && e.message || e) + '). A smaller size or a lower frame rate needs less memory.');
     } finally {
-      exporting = false;
-      document.body.classList.remove('exporting');
-      expBtn.disabled = false;
-      expProg.hidden = true;
+      setExporting(false);
     }
   }
 
