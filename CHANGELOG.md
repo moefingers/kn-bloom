@@ -13,11 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Font licence.** The built page carries the copyright notices and the SIL Open Font License of the two families it embeds, from `build/OFL.txt`. This adds about 4.5 kB (2.5 kB gzipped).
 - **Dependabot.** Weekly pull requests for the actions and the npm packages, for releases at least three days old.
 - `CLAUDE.md`: the project's ground rules on one page, for coding agents and newcomers.
+- **Screen readers.** The stage is announced as an image and the export's progress as a progress bar, and the export's status is read out now and then, not at every frame. Leaving presentation mode puts keyboard focus back on the Presentation button.
 
 ### Changed
 - The workflows run on Node 26 and pnpm 12, pin every action to a full commit, and give each job only the permissions it needs. A Pages deploy that has started is left to finish.
 - The pre-commit hook checks `index.html` as it is staged, not as it is on disk.
 - `pnpm dev` listens on 127.0.0.1 only, and doesn't serve `.git` or any other dot-file.
+- A setting is stored only once it is changed, so the rest follow the page's defaults. Settings stored by an earlier version stay as they are until Defaults is pressed.
+- The stage is drawn only when something changed, so a paused or holding page leaves the graphics card idle. An export's frames render in about a third of the time at 256 px and three quarters at 1080 px.
+- An export holds exactly the frames its settings add up to: 736 at the defaults and 60 fps, where it held 761.
 
 ### Fixed
 - `pnpm build` fails when it embedded no font, or left a font address behind, where it used to write a page without its fonts.
@@ -27,6 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pnpm dev` answers 400 to a malformed address, where it used to crash.
 - The commit-msg hook refuses a trailing period, as its message says.
 - README: sizes, what loads from the network, which glyphs come from the system font, and the steps of a release.
+- On phones and in narrow windows the stage has its full height, presentation mode fills the window, and a control reached with Tab is never left behind the stage.
+- The figure no longer blinks out while the window is resized, and a very small or hidden stage no longer stops the animation until a reload.
+- An export that fails gives the controls back and says why. A double click starts one export, not two. A cycle of 9,001 frames is refused, as the 9,000-frame cap says.
+- Defaults resets every control in Firefox.
+- A lap lasts what its settings add up to at every frame rate. It ran up to 39% long, and differently at 30, 60 and 120 fps.
+- With rewind and snap back both off, a count left outside the range by Min or Max steps back into it.
+- While an export runs, the greyed-out controls can't be worked from the keyboard, so Enter on Defaults no longer reloads the page mid-export.
+- A change made just before a reload, or before the tab closes, is kept. Narrowing the point range no longer moves the loop seam for good: the seam and its direction return when the range allows them.
+- The point-count overlay reads "1 point" and "1 line".
 
 ## [1.1.0] — 2026-08-30
 
