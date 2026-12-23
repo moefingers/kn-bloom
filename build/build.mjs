@@ -4,10 +4,12 @@
 // The source index.html has exactly one network dependency: two font
 // families from Google Fonts. This script fetches that stylesheet at
 // build time, keeps the subsets the app actually uses, embeds each
-// woff2 as a data: URI, drops the now-pointless preconnect hints, and
-// writes the result as dist/index.html. It then refuses to emit a file
-// that still references any remote resource — an artifact that quietly
-// phones home is not the artifact this project promises.
+// woff2 as a data: URI beside the fonts' licence (OFL.txt), drops the
+// now-pointless preconnect hints, and writes the result as
+// dist/index.html. It refuses to write a file whose fonts are not all
+// embedded, or whose markup or CSS still names a remote resource: an
+// artifact that quietly phones home is not the artifact this project
+// promises.
 //
 // Zero dependencies: Node 22+ (global fetch; node:zlib for the gzip
 // size report). Run with `pnpm build`.
@@ -19,13 +21,14 @@ import { gzipSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = resolve(ROOT, 'index.html');
+const FONT_LICENSE = resolve(ROOT, 'build', 'OFL.txt');
 const DIST_DIR = resolve(ROOT, 'dist');
 const DIST = resolve(DIST_DIR, 'index.html');
 
 // The app's text is ASCII plus a few symbols the latin subset covers
-// (°). Glyphs outside it (● ✕) already fall back to the system font in
-// the source, so dropping the other subsets changes nothing visible and
-// cuts the embedded font payload to roughly a quarter.
+// (° ↑ ↓). The glyphs outside it (● ✕ →) come from the system font in
+// the source too, so leaving out the other subsets changes nothing
+// visible and cuts the embedded font payload to roughly a quarter.
 const KEEP_SUBSETS = ['latin'];
 
 // Google Fonts serves different CSS per user-agent. A modern Chrome UA
@@ -38,17 +41,21 @@ const PRECONNECT_RE = /[ \t]*<link\s[^>]*rel="preconnect"[^>]*>\r?\n?/g;
 const FONT_FILE_RE = /url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g;
 const SUBSET_MARK_RE = /^\/\*\s*([\w-]+)\s*\*\//;
 
-// Every way an HTML document pulls a remote resource at load time. An
-// <a href> is deliberately absent: a link the user may click is not a
-// dependency.
-const REMOTE_REF_RES = [
-  /<link\b[^>]*\bhref="https?:/i,
-  /<script\b[^>]*\bsrc="https?:/i,
-  /<img\b[^>]*\bsrc="https?:/i,
-  /<iframe\b[^>]*\bsrc="https?:/i,
-  /url\(\s*['"]?https?:/i,
-  /@import\s+['"]?https?:/i,
-];
+// An address that leaves the file: http(s), ws(s), or protocol-relative
+// (//host; a browser reads a backslash there as a slash).
+const REMOTE_RE = /^(?:(?:https?|wss?):|[\\/]{2})/i;
+
+// One start tag at the current position, stepping over quoted values so
+// a ">" inside one doesn't end the tag early.
+const TAG_RE = /<([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/iy;
+
+// The attributes a page loads from, with a value in double quotes, in
+// single quotes or bare. The "." keeps a script's own `link.href = …` out.
+const LOADING_ATTR_RE =
+  /(?<![\w:.-])((?:xlink:)?href|src|srcset|imagesrcset|poster|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+
+// CSS addresses: url(...) and @import, quoted or bare.
+const CSS_REF_RE = /(url\(|@import)\s*["']?\s*((?:(?:https?|wss?):|[\\/]{2})[^\s"');]*)/gi;
 
 const log = (msg) => console.log(`[build] ${msg}`);
 const kb = (n) => `${(n / 1024).toFixed(1)} kB`;
@@ -130,7 +137,9 @@ function mergeVariableWeights(css) {
     .join('');
 }
 
-// Replace every gstatic woff2 url() with a data: URI of its bytes.
+// Replace every gstatic woff2 url() with a data: URI of its bytes. Fail
+// when there is none, or when an address of any other shape is left: the
+// page would silently fall back to system fonts, or load one remotely.
 async function inlineFontFiles(css) {
   const urls = [...new Set([...css.matchAll(FONT_FILE_RE)].map((m) => m[1]))];
   let bytes = 0;
@@ -143,18 +152,33 @@ async function inlineFontFiles(css) {
       }),
     ),
   );
-  return { css: css.replace(FONT_FILE_RE, (_, u) => `url(${data.get(u)})`), files: urls.length, bytes };
+  const embedded = css.replace(FONT_FILE_RE, (_, u) => `url(${data.get(u)})`);
+  const left = embedded.match(/url\((?!data:)[^)]*\)?/i);
+  if (left) {
+    throw new Error(`the font CSS still points at ${left[0]}, which was not embedded; teach FONT_FILE_RE in build/build.mjs its shape`);
+  }
+  if (urls.length === 0) {
+    throw new Error("the fonts' stylesheet names no font file, so nothing was embedded; open the fonts <link> of index.html in a browser to see what it answers");
+  }
+  return { css: embedded, files: urls.length, bytes };
+}
+
+// The fonts' copyright notices and licence, as a comment: the built file
+// is a copy of the fonts too, and their licence travels with each copy.
+function fontLicenseComment() {
+  return `<!--\nFonts embedded in this file:\n\n${readFileSync(FONT_LICENSE, 'utf8').trimEnd()}\n-->\n`;
 }
 
 // Replace the Google Fonts <link> with an inline <style> whose fonts
-// are embedded.
+// are embedded, under their licence. "</style" inside the CSS would end
+// the element, so its slash is escaped.
 async function embedFonts(html) {
   const m = html.match(FONT_LINK_RE);
   if (!m) throw new Error('index.html has no Google Fonts <link>; nothing to embed');
   const css = mergeVariableWeights(keepSubsets(await fetchText(m[1], CHROME_UA), KEEP_SUBSETS));
   const { css: embedded, files, bytes } = await inlineFontFiles(css);
   log(`embedded ${files} font file(s), ${kb(bytes)} of woff2 (subsets: ${KEEP_SUBSETS.join(', ')})`);
-  return html.replace(m[0], () => `<style>${embedded.replace(/<\/style/g, '<\/style')}</style>`);
+  return html.replace(m[0], () => `${fontLicenseComment()}<style>${embedded.replace(/<\/(style)/gi, '<\\/$1')}</style>`);
 }
 
 // Remove <link rel="preconnect"> hints; they only make sense while the
@@ -163,12 +187,45 @@ function stripPreconnects(html) {
   return html.replace(PRECONNECT_RE, '');
 }
 
+// The addresses in one attribute value. srcset holds several, each
+// followed by an optional size.
+function addressesIn(attr, value) {
+  if (attr.endsWith('srcset')) return value.trim().split(/\s+/).map((u) => u.replace(/^,+/, ''));
+  return [value.replace(/[\t\r\n]/g, '').trim()];
+}
+
+// Every remote address the document would load from, as { index, where,
+// address }. It covers href, src, srcset, poster and data attributes on
+// every tag, and url() and @import in CSS, whether quoted or not. An
+// <a href> is left out: a link the reader may click is not a dependency.
+// It does not read JavaScript: a fetch() or a script-built address gets
+// past it, and `pnpm smoke` is what watches the page's real requests.
+function remoteRefs(html) {
+  const refs = [];
+  // Each "<" is tried on its own, so a stray quote in a script can't
+  // hide the tags after it.
+  for (const { index } of html.matchAll(/<(?=[a-z])/gi)) {
+    TAG_RE.lastIndex = index;
+    const tag = TAG_RE.exec(html);
+    if (!tag || /^(?:a|area)$/i.test(tag[1])) continue;
+    for (const [, name, double, single, bare] of tag[2].matchAll(LOADING_ATTR_RE)) {
+      const attr = name.toLowerCase();
+      const address = addressesIn(attr, double ?? single ?? bare).find((u) => REMOTE_RE.test(u));
+      if (address) refs.push({ index, where: `<${tag[1]} ${attr}>`, address });
+    }
+  }
+  for (const m of html.matchAll(CSS_REF_RE)) {
+    refs.push({ index: m.index, where: m[1].startsWith('@') ? '@import' : 'url()', address: m[2] });
+  }
+  return refs;
+}
+
 // Fail if the document still references a remote resource at load time.
 function assertOffline(html) {
-  const hit = REMOTE_REF_RES.find((re) => re.test(html));
-  if (hit) {
-    const line = html.split('\n').findIndex((l) => hit.test(l)) + 1;
-    throw new Error(`dist would still load a remote resource (line ${line}): ${html.split('\n')[line - 1].trim()}`);
+  const refs = remoteRefs(html);
+  if (refs.length) {
+    const list = refs.map((r) => `\n  ${r.where} ${r.address} (line ${html.slice(0, r.index).split('\n').length} of the built page)`);
+    throw new Error(`the built page would still load from the network; embed each as a data: URI, or take it out of index.html:${list.join('')}`);
   }
   return html;
 }
