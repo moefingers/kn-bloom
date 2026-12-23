@@ -28,7 +28,11 @@ esac
 # (sorted) if a new type is genuinely needed.
 pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: .{1,100}$'
 
-if ! printf '%s' "$first_line" | grep -Eq "$pattern"; then
+# One trailing period is refused; an ellipsis is not.
+trailing_period='(^|[^.])\.[[:space:]]*$'
+
+if ! printf '%s' "$first_line" | grep -Eq "$pattern" ||
+  printf '%s' "$first_line" | grep -Eq "$trailing_period"; then
   echo "----------------------------------------------------------------------"
   echo "Commit message rejected — must follow Conventional Commits."
   echo ""
