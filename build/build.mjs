@@ -197,7 +197,8 @@ function addressesIn(attr, value) {
 // Every remote address the document would load from, as { index, where,
 // address }. It covers href, src, srcset, poster and data attributes on
 // every tag, and url() and @import in CSS, whether quoted or not. An
-// <a href> is left out: a link the reader may click is not a dependency.
+// <a href> is left out, and so is <link rel="canonical">: a link the reader
+// may click and the page's own address are not dependencies.
 // It does not read JavaScript: a fetch() or a script-built address gets
 // past it, and `pnpm smoke` is what watches the page's real requests.
 function remoteRefs(html) {
@@ -207,7 +208,7 @@ function remoteRefs(html) {
   for (const { index } of html.matchAll(/<(?=[a-z])/gi)) {
     TAG_RE.lastIndex = index;
     const tag = TAG_RE.exec(html);
-    if (!tag || /^(?:a|area)$/i.test(tag[1])) continue;
+    if (!tag || /^(?:a|area)$/i.test(tag[1]) || (/^link$/i.test(tag[1]) && /\srel="canonical"/i.test(tag[2]))) continue;
     for (const [, name, double, single, bare] of tag[2].matchAll(LOADING_ATTR_RE)) {
       const attr = name.toLowerCase();
       const address = addressesIn(attr, double ?? single ?? bare).find((u) => REMOTE_RE.test(u));
