@@ -279,6 +279,8 @@
   var cancelExport = false;
   var lastReal = null;
   var W = 0, H = 0;
+  var stale = true;  // the stage no longer shows the current state: draw it
+  var mono = getComputedStyle(document.documentElement).getPropertyValue('--mono');
 
   function targets(c) { var a = []; for (var k = 0; k < c; k++) a.push(k * 360 / c); return a; }
   function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
@@ -579,7 +581,7 @@
     if (c.showCount) {
       g.save();
       g.fillStyle = hexAlpha(c.dotColor, 0.6);
-      g.font = '500 13px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+      g.font = '500 13px ' + mono;
       g.textAlign = 'left';
       g.textBaseline = 'bottom';
       var m = s.angles.length;
@@ -588,7 +590,7 @@
     }
   }
 
-  function render() { draw(ctx, W, H, st, cfg, false); }
+  function render() { draw(ctx, W, H, st, cfg, false); stale = false; }
 
   // Sizing the canvas empties it, so a new size is drawn at once.
   function fit() {
@@ -609,8 +611,13 @@
     if (lastReal == null) lastReal = now;
     var dt = Math.min(100, now - lastReal);
     lastReal = now;
-    if (playing && !exporting) advance(st, dt, cfg);
-    render();
+    if (playing && !exporting) {
+      // A hold is a still picture, until a snap back gives it other points.
+      var held = st.phase === 'hold' ? st.angles : null;
+      advance(st, dt, cfg);
+      if (st.phase !== 'hold' || st.angles !== held) stale = true;
+    }
+    if (stale) render();
   }
 
   function toBlobAsync(canvas, type, q) {
@@ -836,7 +843,7 @@
   // Only what the person has chosen is stored; every other setting follows the page's defaults.
   var chosen = {};
   var saveTimer = null;
-  function choose(key) { chosen[key] = true; saveStored(); }
+  function choose(key) { chosen[key] = true; stale = true; saveStored(); }
   function saveStored() {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
@@ -980,7 +987,7 @@
     playing = !playing;
     playBtn.textContent = playing ? 'Pause' : 'Play';
   });
-  $('resetBtn').addEventListener('click', function () { resetState(st, cfg); });
+  $('resetBtn').addEventListener('click', function () { resetState(st, cfg); stale = true; });
   $('defaultsBtn').addEventListener('click', function () {
     clearTimeout(saveTimer);
     try {
@@ -1014,6 +1021,9 @@
 
   if ('ResizeObserver' in window) new ResizeObserver(fit).observe(stage);
   window.addEventListener('resize', fit);
+  // The count's font can arrive after it is drawn, and a lost canvas comes back empty.
+  if (document.fonts) document.fonts.addEventListener('loadingdone', function () { stale = true; });
+  cv.addEventListener('contextrestored', function () { W = 0; fit(); });
 
   resetState(st, cfg);
   requestAnimationFrame(frame);
