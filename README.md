@@ -24,11 +24,11 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 
 ## How it works
 
-**Engine** — a single `requestAnimationFrame` loop advances a small state machine (`hold → spawn → move → settle`, and `unspawn` on the way back) on virtual time, so pauses and easings are real milliseconds. Targets for *n* points are `k · 360 / n`; each formation glides its existing points to the new targets while the newest one materializes (or dissolves) with a configurable beat. A cycle is one lap from the seam back to it — back at the seam count, about to head off in the seam direction again, either still travelling that way or turning at an end — which is what the exporter counts and cuts on. Rendering is plain Canvas 2D at device pixel ratio, with glow via `shadowBlur`.
+**Engine** — the lap is a function of time (`<script id="lap">`, the page's first script): given the settings and a moment in milliseconds, `Lap` answers which points there are, where each stands, and how far the newest has faded and grown. It keeps nothing between calls and touches nothing on the page. A lap is a row of steps, `hold → spawn → move` on the way up and `hold → moveback → despawn` on the way down. A single `requestAnimationFrame` loop keeps the clock and the step under way, asks `Lap` for the picture and draws it, so a setting changed mid-step takes hold from where the animation is. Targets for *n* points are `k · 360 / n`; each formation glides its existing points to the new targets while the newest one materializes (or dissolves) with a configurable beat. A cycle is one lap from the seam back to it — back at the seam count, about to head off in the seam direction again, either still travelling that way or turning at an end — which is what the exporter counts and cuts on. Rendering is plain Canvas 2D at device pixel ratio, with glow via `shadowBlur`.
 
 **Spectrum** — hue for point *k* is `baseHue + k · 360 / maxN`; a chord between two coloured points is a linear gradient through the shorter arc between their hues (`midHue`), so blends never wrap the long way round the wheel.
 
-**Export** — the cycle is first simulated to count frames (capped at 9,000), then rendered frame by frame to an offscreen canvas. Each frame is encoded with `canvas.toBlob('image/webp')`, its `VP8` / `VP8L` / `ALPH` chunks are lifted out of the RIFF container, and the frames are muxed by hand into an animated WebP (`VP8X` + `ANIM` + `ANMF`, infinite loop). Frame durations accumulate fractional milliseconds so 60 fps stays exact across the file. Needs a browser that can *encode* WebP (Chromium); others get a plain message instead of a broken file.
+**Export** — the cycle's frames are first listed from the settings (at most 9,000), then rendered one by one to an offscreen canvas. Each frame is encoded with `canvas.toBlob('image/webp')`, its `VP8` / `VP8L` / `ALPH` chunks are lifted out of the RIFF container, and the frames are muxed by hand into an animated WebP (`VP8X` + `ANIM` + `ANMF`, infinite loop). Frame durations accumulate fractional milliseconds so 60 fps stays exact across the file. Needs a browser that can *encode* WebP (Chromium); others get a plain message instead of a broken file.
 
 **Persistence** — settings live under `kn-bloom-settings-v2`, with a one-way read of the older `chord-bloom-settings-v2` key so earlier saves carry over.
 
@@ -66,7 +66,7 @@ The built page embeds the latin subsets of [Space Grotesk](https://github.com/fl
 
 Each gate proves one thing; none of them proves the next.
 
-- `pnpm check` (`build/check.mjs`) parses every inline `<script>`. The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid. **Does not prove:** it does the right thing.
+- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
 - `pnpm build` **proves:** the fonts are embedded, and no tag or style in the emitted file loads from another host. **Does not prove:** what its script does.
 - `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
 - Whether the animation, export, and presentation mode behave is settled only by opening `dist/index.html` in a browser — via `file://`, with DevTools' Network tab showing nothing but `data:` URIs — and watching it. Do that before cutting a release.
@@ -75,7 +75,7 @@ There is no ESLint and no test runner; these are deliberately the smallest gates
 
 ## Deployment
 
-Built, checked, smoke-tested and deployed automatically to GitHub Pages via Actions on push to `shepherd` (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions** in the repository settings. The husky hooks check each commit: pre-commit parses the staged page's script (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
+Built, checked, smoke-tested and deployed automatically to GitHub Pages via Actions on push to `shepherd` (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions** in the repository settings. The husky hooks check each commit: pre-commit runs the check on the staged page (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## Releasing
 
