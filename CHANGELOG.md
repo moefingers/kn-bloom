@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dependabot.** Weekly pull requests for the actions and the npm packages, for releases at least three days old.
 - `CLAUDE.md`: the project's ground rules on one page, for coding agents and newcomers.
 - **Screen readers.** The stage is announced as an image and the export's progress as a progress bar, and the export's status is read out now and then, not at every frame. Leaving presentation mode puts keyboard focus back on the Presentation button.
+- **Reduced motion.** With the system's reduced-motion setting on, the page opens paused on the complete figure with Play in reach, and presentation mode has a Play/Pause button.
 
 ### Changed
 - The workflows run on Node 26 and pnpm 12, pin every action to a full commit, and give each job only the permissions it needs. A Pages deploy that has started is left to finish.
@@ -22,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A setting is stored only once it is changed, so the rest follow the page's defaults. Settings stored by an earlier version stay as they are until Defaults is pressed.
 - The stage is drawn only when something changed, so a paused or holding page leaves the graphics card idle. An export's frames render in about a third of the time at 256 px and three quarters at 1080 px.
 - An export holds exactly the frames its settings add up to: 736 at the defaults and 60 fps, where it held 761.
+- The accent (buttons and focus outlines) keeps the line colour's hue but is lightened until it reads at 4.5:1, so a dark line colour no longer hides the controls.
+- The glow is measured in CSS pixels: it reaches as far on a 2× or 3× screen as on a 1× one, where it shrank to half or less.
+- The blended chords' glow is one blurred layer where the browser supports canvas filters: 24 points play at about 236 frames a second, where they played at 17. Safari draws it as before.
+- An export is the stage's own square, enlarged or reduced: lines, dots, glow and margin keep the proportions seen on screen, where they were fixed pixel sizes that looked heavy at 128 px and thin at 1080 px.
+- Presentation mode: the Exit button rests at 55% opacity, where it rested at 25%, and the hint sits in the bottom left corner and reads "Press Esc or tap Exit to leave".
+- On phones the header keeps the title and the buttons on one row, with the subtitle on a line of its own below.
 
 ### Fixed
 - `pnpm build` fails when it embedded no font, or left a font address behind, where it used to write a page without its fonts.
@@ -40,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - While an export runs, the greyed-out controls can't be worked from the keyboard, so Enter on Defaults no longer reloads the page mid-export.
 - A change made just before a reload, or before the tab closes, is kept. Narrowing the point range no longer moves the loop seam for good: the seam and its direction return when the range allows them.
 - The point-count overlay reads "1 point" and "1 line".
+- A blended chord between opposite hues passes through the hue between them, where it went grey in the middle.
+- The title's subscript n is lowercase.
 
 ## [1.1.0] — 2026-08-30
 

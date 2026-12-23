@@ -12,15 +12,15 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 
 - **Motion**: move time, birth time, min/max points (1–24), step pause, turn pause, fade, six easings (ease in-out, linear, in, out, overshoot, elastic with wobble amplitude and decay), ping-pong rewind or a snap back to the seam at the end
 - **Loop seam**: where the cycle is cut — the count it starts from and the direction it leaves in. Anywhere between min and max, either way; at the minimum only up, at the maximum only down
-- **Lines**: thickness, glow, opacity, colour — the line colour is also the UI accent
+- **Lines**: thickness, glow, opacity, colour — the line colour is also the UI accent, lightened where it would be too dark to read
 - **Points**: size, glow, colour
 - **Spectrum**: multi-colour points spread evenly around the hue wheel for the max count (so each point keeps its colour through the whole cycle), global hue rotation, blended chord gradients between neighbouring hues
 - **Stage**: background colour, guide-circle opacity
-- **Export**: one seamless cycle to an animated `.webp` — 30 / 60 / 120 fps, 128–1080 px square, cancelable, progress bar
+- **Export**: one seamless cycle to an animated `.webp` — 30 / 60 / 120 fps, 128–1080 px square, cancelable, progress bar. The file is the stage's own square, enlarged or reduced, so it looks like what is on screen
 - **Presentation mode**: hides the controls so the stage fills the window (it does not switch the browser to full screen); `Esc` or the corner button exits
 - **Extras**: show point count, highlight the newest point
 - **Persistence**: every control in `localStorage`; *Defaults* clears it
-- Responsive (stacks under 760 px with a sticky, frosted stage), respects `prefers-reduced-motion` for UI transitions
+- Responsive (stacks under 760 px with a sticky, frosted stage), respects `prefers-reduced-motion`: no UI transitions, and the page opens paused on the complete figure
 
 ## How it works
 
