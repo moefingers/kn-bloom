@@ -449,7 +449,8 @@
     else g.clearRect(0, 0, w, h);
 
     var cx = w / 2, cy = h / 2;
-    var r = Math.min(w, h) / 2 - Math.max(26, c.lineGlow + 14);
+    // A stage smaller than the margins has no room for the circle; arc() refuses a negative radius.
+    var r = Math.max(0, Math.min(w, h) / 2 - Math.max(26, c.lineGlow + 14));
 
     if (c.ringAlpha > 0) {
       g.beginPath();
@@ -575,6 +576,9 @@
     }
   }
 
+  function render() { draw(ctx, W, H, st, cfg, false); }
+
+  // Sizing the canvas empties it, so a new size is drawn at once.
   function fit() {
     var w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
@@ -585,22 +589,16 @@
     cv.width = bw;
     cv.height = bh;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  var fitQueued = false;
-  function queueFit() {
-    if (fitQueued) return;
-    fitQueued = true;
-    requestAnimationFrame(function () { fitQueued = false; fit(); });
+    render();
   }
 
   function frame(now) {
+    requestAnimationFrame(frame);  // first, so an error below costs one frame and not the loop
     if (lastReal == null) lastReal = now;
     var dt = Math.min(100, now - lastReal);
     lastReal = now;
     if (playing && !exporting) advance(st, dt, cfg);
-    draw(ctx, W, H, st, cfg, false);
-    requestAnimationFrame(frame);
+    render();
   }
 
   function toBlobAsync(canvas, type, q) {
@@ -979,12 +977,12 @@
     if (e.key === 'Escape') setPresentation(false);
   });
 
-  if ('ResizeObserver' in window) new ResizeObserver(queueFit).observe(stage);
-  window.addEventListener('resize', queueFit);
+  if ('ResizeObserver' in window) new ResizeObserver(fit).observe(stage);
+  window.addEventListener('resize', fit);
 
   resetState(st, cfg);
-  fit();
   requestAnimationFrame(frame);
+  fit();
 })();
 </script>
 </body>
