@@ -87,7 +87,7 @@
 
   body.exporting .panel .group:not(.export-group){opacity:.4}
 
-  #exitPres{
+  #exitPres,#presPlay{
     position:fixed; top:14px; right:16px; z-index:60; display:none;
     opacity:.55; transition:opacity .2s ease;  /* the label keeps 3:1 over any stage color */
   }
@@ -101,6 +101,8 @@
   }
   #presHint.gone{opacity:0}
   #expSaid{position:fixed; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+  #presPlay{right:auto; left:16px}
+  #presPlay:hover,#presPlay:focus-visible{opacity:1}
   body.presentation .chrome{display:none}
   body.presentation aside.panel{display:none}
   body.presentation #exitPres,body.presentation #presHint{display:block}
@@ -124,7 +126,8 @@
     body.presentation .stage{height:100dvh; border-bottom:none}
   }
   @media (prefers-reduced-motion:reduce){
-    #exitPres,#presHint{transition:none}
+    #exitPres,#presPlay,#presHint{transition:none}
+    body.presentation #presPlay{display:block}
   }
 </style>
 </head>
@@ -254,6 +257,7 @@
   </aside>
 </div>
 
+<button class="btn" id="presPlay">Pause</button>
 <button class="btn" id="exitPres" aria-label="Exit presentation">&#10005; Exit</button>
 <div id="presHint">Press Esc or tap Exit to leave</div>
 <p id="expSaid" role="status"></p>
@@ -1039,10 +1043,12 @@
   syncElasticRows();
 
   var playBtn = $('playBtn');
-  playBtn.addEventListener('click', function () {
-    playing = !playing;
-    playBtn.textContent = playing ? 'Pause' : 'Play';
-  });
+  function setPlaying(on) {
+    playing = on;
+    playBtn.textContent = $('presPlay').textContent = on ? 'Pause' : 'Play';
+  }
+  playBtn.addEventListener('click', function () { setPlaying(!playing); });
+  $('presPlay').addEventListener('click', function () { setPlaying(!playing); });
   $('resetBtn').addEventListener('click', function () { resetState(st, cfg); stale = true; });
   $('defaultsBtn').addEventListener('click', function () {
     clearTimeout(saveTimer);
@@ -1080,6 +1086,12 @@
   cv.addEventListener('contextrestored', function () { W = 0; fit(); });
 
   resetState(st, cfg);
+  // Someone who asks for less motion starts on the finished figure, and Play runs on from it.
+  if (window.matchMedia('(prefers-reduced-motion:reduce)').matches) {
+    st.n = hiOf(cfg);
+    st.angles = targets(st.n);
+    setPlaying(false);
+  }
   requestAnimationFrame(frame);
   fit();
 })();
