@@ -2,15 +2,19 @@
 //
 // The app runs straight from file:// too. This exists for DevTools
 // workflows that want an http origin (device emulation, the Network
-// panel) and for a stable URL. No caching, no dependencies. Run with
-// `pnpm dev`; PORT overrides the default 5173.
+// panel) and for a stable URL. No caching, no dependencies. It answers
+// this machine only (127.0.0.1), and never serves .git or any other
+// dot-file or dot-folder. Run with `pnpm dev`; PORT overrides the
+// default 5173.
 
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
-import { dirname, extname, resolve, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 5173;
 
 const TYPES = {
@@ -26,30 +30,48 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-// Map a request URL to a file under ROOT; null for anything outside it
-// or missing. A directory resolves to its index.html.
-async function fileFor(url) {
-  const path = decodeURIComponent(new URL(url, 'http://localhost').pathname);
-  let file = resolve(ROOT, `.${path}`);
-  if (file !== ROOT && !file.startsWith(ROOT + sep)) return null;
+// Whether a resolved path is under ROOT with no dot-name on the way.
+function isPublic(file) {
+  const path = relative(ROOT, file);
+  return !isAbsolute(path) && !path.split(sep).some((part) => part.startsWith('.'));
+}
+
+// The path a request URL names, or null when the URL is malformed.
+function pathOf(url) {
   try {
-    if ((await stat(file)).isDirectory()) file = resolve(file, 'index.html');
-    await stat(file);
-    return file;
+    return decodeURIComponent(new URL(url, `http://${HOST}`).pathname);
   } catch {
     return null;
   }
 }
 
-createServer(async (req, res) => {
-  const file = await fileFor(req.url ?? '/');
-  if (!file) {
-    res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
-    return;
+// Map a path to a file; null for one that is missing or not public. A
+// directory resolves to its index.html. The real path is what gets
+// judged, so neither a link nor a Windows short name (GIT~1) leads
+// around isPublic.
+async function fileFor(path) {
+  try {
+    let file = resolve(ROOT, `.${path}`);
+    if (!isPublic(file)) return null;
+    if ((await stat(file)).isDirectory()) file = resolve(file, 'index.html');
+    file = await realpath(file);
+    return isPublic(file) ? file : null;
+  } catch {
+    return null;
   }
-  res.writeHead(200, {
-    'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-    'Cache-Control': 'no-store',
-  });
-  res.end(await readFile(file));
-}).listen(PORT, () => console.log(`[dev] serving ${ROOT} at http://localhost:${PORT}/`));
+}
+
+// The status, type and body that answer a request URL.
+async function answer(url) {
+  const path = pathOf(url);
+  if (path === null) return [400, TYPES['.txt'], 'bad request'];
+  const file = await fileFor(path);
+  const body = file && (await readFile(file).catch(() => null));
+  if (!body) return [404, TYPES['.txt'], 'not found'];
+  return [200, TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', body];
+}
+
+createServer(async (req, res) => {
+  const [status, type, body] = await answer(req.url ?? '/');
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body);
+}).listen(PORT, HOST, () => console.log(`[dev] serving ${ROOT} at http://${HOST}:${PORT}/`));

@@ -4,10 +4,16 @@
 // no compiler in front of it, so a typo would ship as a blank stage.
 // This is the pre-commit and CI gate: a syntax error fails the commit.
 //
-// What this proves: the JavaScript parses. What it does not prove: that
-// it runs correctly — that is settled in a browser (README,
-// "Verification"). Run with `pnpm check`.
+// What this proves: the JavaScript parses, a module script as a module.
+// What it does not prove: that it runs. A misspelt name, a missing
+// element id or a commented-out script all pass here; `pnpm smoke` runs
+// the built page, and how it looks is settled in a browser (README,
+// "Verification").
+//
+// Run with `pnpm check`, which reads the working file. `--staged` reads
+// index.html as git has it staged; the pre-commit hook passes it.
 
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +21,24 @@ import { Script } from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = resolve(ROOT, 'index.html');
+const STAGED = process.argv.includes('--staged');
 const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+
+// The document to check: the staged one, or the working file.
+function readSource() {
+  if (!STAGED) return readFileSync(SOURCE, 'utf8');
+  try {
+    return execFileSync('git', ['show', ':./index.html'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    console.error('[check] FAILED: git has no staged index.html to read; stage it with `git add index.html`');
+    process.exit(1);
+  }
+}
 
 // 1-based line number of a character offset.
 function lineOf(text, index) {
@@ -28,50 +51,52 @@ function inlineScripts(html) {
   return [...html.matchAll(SCRIPT_RE)]
     .filter((m) => !/\bsrc=/i.test(m[1]))
     .map((m) => ({
-      attrs: m[1],
+      module: /type\s*=\s*["']?module/i.test(m[1]),
       body: m[2],
       line: lineOf(html, m.index + m[0].indexOf('>') + 1),
     }));
 }
 
-// The SyntaxError for a classic script body, or null when it parses.
+// What is wrong with a classic script body, or null when it parses.
 // lineOffset makes the error's line number match index.html.
-function syntaxError(body, lineOffset) {
+function classicError(body, lineOffset) {
   try {
     new Script(body, { filename: 'index.html', lineOffset });
     return null;
   } catch (err) {
-    return err;
+    return err.stack ?? err.message;
   }
 }
 
-const html = readFileSync(SOURCE, 'utf8');
-const scripts = inlineScripts(html);
+// The same for a module script. node:vm parses modules only behind a
+// flag, so a second Node reads it from stdin and checks it without
+// running it. Leading blank lines keep the line numbers.
+function moduleError(body, lineOffset) {
+  const run = spawnSync(process.execPath, ['--check', '--input-type=module', '-'], {
+    input: '\n'.repeat(lineOffset) + body,
+    encoding: 'utf8',
+  });
+  if (run.status === 0) return null;
+  return (run.stderr || String(run.error ?? 'the module check did not finish')).trim().replaceAll('[stdin]', 'index.html');
+}
+
+const scripts = inlineScripts(readSource());
 if (scripts.length === 0) {
-  console.error('[check] index.html has no inline <script>; nothing to check (did the app move?)');
+  console.error('[check] FAILED: index.html has no inline <script>; nothing to check (did the app move?)');
   process.exit(1);
 }
 
 let failed = 0;
-let skipped = 0;
 for (const s of scripts) {
-  if (/type\s*=\s*["']?module/i.test(s.attrs)) {
-    // vm.Script parses classic scripts only. A module script would need
-    // vm.SourceTextModule (flag-gated) — not implemented; reported, not
-    // silently passed.
-    console.warn(`[check] index.html:${s.line} — module script NOT checked (unsupported)`);
-    skipped += 1;
-    continue;
-  }
-  const err = syntaxError(s.body, s.line - 1);
+  const err = (s.module ? moduleError : classicError)(s.body, s.line - 1);
   if (err) {
     failed += 1;
-    console.error(`[check] ${err.stack?.split('\n').slice(0, 4).join('\n') ?? err.message}`);
+    console.error(`[check] ${err.split('\n').slice(0, 5).join('\n')}`);
   }
 }
 
 if (failed) {
-  console.error(`[check] FAILED: ${failed} of ${scripts.length} inline script(s) do not parse`);
+  console.error(`[check] FAILED: ${failed} of ${scripts.length} inline script(s) do not parse; fix the line named above`);
   process.exit(1);
 }
-console.log(`[check] ok — ${scripts.length - skipped} inline script(s) parse${skipped ? `, ${skipped} skipped` : ''}`);
+console.log(`[check] ok — ${scripts.length} inline script(s) parse${STAGED ? ' (staged index.html)' : ''}`);
