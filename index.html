@@ -793,7 +793,13 @@
     ec.width = size; ec.height = size;
     var eg = ec.getContext('2d');
 
-    draw(eg, size, size, freshState(c), c, true);
+    // The file is the stage's own square, enlarged or reduced: lines, dots, glow and
+    // margin keep their proportions, and at the stage's size they are its pixels.
+    var side = Math.min(W, H) || size;
+    var scale = size / side;
+    eg.setTransform(scale, 0, 0, scale, 0, 0);
+
+    draw(eg, side, side, freshState(c), c, true);
     var probe = await toBlobAsync(ec, 'image/webp', 0.92);
     if (!probe || probe.type !== 'image/webp') {
       setStatus('This browser cannot encode WebP frames. Use a Chromium browser such as Chrome or Edge.');
@@ -815,7 +821,7 @@
 
     while (!done && !cancelExport) {
       advance(es, frameMs, c);
-      draw(eg, size, size, es, c, true);
+      draw(eg, side, side, es, c, true);
       var bl = await toBlobAsync(ec, 'image/webp', 0.92);
       if (!bl) { failed = true; break; }
       var fr = extractWebPFrame(await bl.arrayBuffer());
