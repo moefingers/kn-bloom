@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-23
+
 ### Added
 - **Pull request check.** A pull request into `shepherd` runs the check, the build and the smoke test, with a read-only token (`.github/workflows/check.yml`).
 - **Smoke test.** `pnpm smoke` (`build/smoke.mjs`, zero dependencies) opens the built page in headless Chrome and fails unless its script runs, the console holds no error and the page makes no network request. The deploy and the release run it too.
@@ -75,6 +77,7 @@ First tagged release. The app itself predates the repository; this release puts 
 ### Changed
 - Defaults: easing is now **elastic** and move time is **650 ms** (previously ease in-out and 350 ms). The slider, the select, and the engine's `cfg` all agree; *Defaults* restores these.
 
-[Unreleased]: https://github.com/moefingers/kn-bloom/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/moefingers/kn-bloom/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/moefingers/kn-bloom/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/moefingers/kn-bloom/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/moefingers/kn-bloom/releases/tag/v1.0.0
