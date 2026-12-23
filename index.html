@@ -357,7 +357,7 @@
   function beginSpawn(s) {
     s.angles = targets(s.n);
     s.angles.push(s.angles[s.angles.length - 1]);
-    s.phase = 'spawn'; s.phaseStart = s.vt;
+    s.phase = 'spawn';
   }
 
   function beginRewind(s) {
@@ -366,8 +366,13 @@
     t.push(t[s.n - 2]);
     s.to = t;
     s.angles = s.from.slice();
-    s.phase = 'moveback'; s.phaseStart = s.vt;
+    s.phase = 'moveback';
   }
+
+  // The next phase starts when this one was due to end, not at the frame that found
+  // it over, so a lap lasts what its settings add up to at any frame rate. A frame
+  // rate leaves at most two frames over; a duration cut mid-phase leaves more, dropped.
+  function carry(s, d, dt) { s.phaseStart = Math.max(s.phaseStart + d, s.vt - 2 * dt); }
 
   function advance(s, dt, c) {
     s.vt += dt;
@@ -378,16 +383,21 @@
       var lo = loOf(c), hi = hiOf(c), seam = seamOf(c);
       var atTop = s.n >= hi, atBottom = s.n <= lo;
       var atEnd = (s.dir === 1) ? atTop : atBottom;
-      var d = (atTop || atBottom) ? c.turnPause : c.stepPause;
+      var d = (s.n === hi || s.n === lo) ? c.turnPause : c.stepPause;
       if (s.vt - s.phaseStart >= d) {
+        carry(s, d, dt);
         if (!atEnd) {
           if (s.dir === 1) beginSpawn(s); else beginRewind(s);
         } else if (c.reverse && !(atTop && atBottom)) {
           s.dir = -s.dir;
           if (s.dir === 1) beginSpawn(s); else beginRewind(s);
         } else if (c.loop && s.n !== seam) {
-          resetState(s, c); if (s.onCycle) s.onCycle();
-        } else { s.phaseStart = s.vt; if (s.onCycle) s.onCycle(); }
+          var due = s.phaseStart;
+          resetState(s, c); s.phaseStart = due;
+          if (s.onCycle) s.onCycle();
+        } else if (s.n > hi) beginRewind(s);  // the range moved away: step back to it
+        else if (s.n < lo) beginSpawn(s);
+        else if (s.onCycle) s.onCycle();
       }
     }
     if (s.phase === 'spawn') {
@@ -396,7 +406,7 @@
       if (s.vt - s.phaseStart >= B.spawn + B.settle) {
         s.from = s.angles.slice();
         s.to = targets(s.n + 1);
-        s.phase = 'move'; s.phaseStart = s.vt;
+        s.phase = 'move'; carry(s, B.spawn + B.settle, dt);
       }
     }
     if (s.phase === 'move' || s.phase === 'moveback') {
@@ -404,13 +414,14 @@
       var e = (EASINGS[c.easing] || easeInOutCubic)(t2, c);
       for (var i = 0; i < s.angles.length; i++) s.angles[i] = s.from[i] + (s.to[i] - s.from[i]) * e;
       if (t2 >= 1) {
+        carry(s, B.move, dt);
         if (s.phase === 'move') {
           s.n += 1; s.angles = targets(s.n);
-          s.phase = 'hold'; s.phaseStart = s.vt;
+          s.phase = 'hold';
           if (atSeam(s, c) && s.onCycle) s.onCycle();
         } else {
           s.angles = s.to.slice();
-          s.phase = 'despawn'; s.phaseStart = s.vt;
+          s.phase = 'despawn';
         }
       }
     }
@@ -420,7 +431,7 @@
       if (s.vt - s.phaseStart >= B.spawn + B.settle) {
         s.angles.pop();
         s.n -= 1;
-        s.phase = 'hold'; s.phaseStart = s.vt;
+        s.phase = 'hold'; carry(s, B.spawn + B.settle, dt);
         if (atSeam(s, c) && s.onCycle) s.onCycle();
       }
     }
