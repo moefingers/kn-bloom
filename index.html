@@ -478,6 +478,7 @@
     else g.clearRect(0, 0, w, h);
 
     var cx = w / 2, cy = h / 2;
+    var px = g.getTransform().a;  // shadowBlur ignores the transform: a glow of 14px needs 28 at pixel ratio 2
     // A stage smaller than the margins has no room for the circle; arc() refuses a negative radius.
     var r = Math.max(0, Math.min(w, h) / 2 - Math.max(26, c.lineGlow + 14));
 
@@ -516,7 +517,7 @@
         g.save();
         g.lineWidth = c.lineW;
         g.lineCap = 'round';
-        if (c.lineGlow > 0) g.shadowBlur = c.lineGlow;
+        if (c.lineGlow > 0) g.shadowBlur = c.lineGlow * px;
         for (var a = 0; a < pts.length; a++)
           for (var b = a + 1; b < pts.length; b++) {
             g.globalAlpha = c.lineAlpha * ((transient && b === last) ? fade : 1);
@@ -540,7 +541,7 @@
         g.globalAlpha = c.lineAlpha;
         g.lineWidth = c.lineW;
         g.lineCap = 'round';
-        if (c.lineGlow > 0) { g.shadowColor = c.lineColor; g.shadowBlur = c.lineGlow; }
+        if (c.lineGlow > 0) { g.shadowColor = c.lineColor; g.shadowBlur = c.lineGlow * px; }
         var lim = transient ? last : pts.length;
         g.beginPath();
         for (var a2 = 0; a2 < lim; a2++)
@@ -579,7 +580,7 @@
         var pr = c.dotSize * (isNew ? 1.5 : 1);
         if (isNew && s.spawnScale != null) pr *= Math.max(0.05, s.spawnScale);
         g.globalAlpha = isNewest ? fade : 1;
-        if (c.dotGlow > 0) { g.shadowColor = col; g.shadowBlur = c.dotGlow; }
+        if (c.dotGlow > 0) { g.shadowColor = col; g.shadowBlur = c.dotGlow * px; }
         g.beginPath();
         g.arc(pts[k][0], pts[k][1], pr, 0, Math.PI * 2);
         g.fillStyle = col;
