@@ -1,26 +1,25 @@
 #!/usr/bin/env sh
 
-# Pre-commit: syntax-check the inline script (`pnpm check`) — but SKIP it when
-# the staged set is non-code only (docs/images/pdf/…, per the shared allowlist),
-# since a docs commit has nothing the check could catch. Any code in the staged
-# set runs the check exactly as before. Shares the ONE allowlist with the other
-# hooks via .husky/lib/non-code-paths.sh. FAIL SAFE: any uncertainty -> run it.
+# Pre-commit: prove that the staged index.html's script parses (the check
+# behind `pnpm check`). A commit of docs or images alone skips it, by the list
+# in .husky/lib/non-code-paths.sh. Any doubt runs it.
 
-# Shared "is every path non-code?" allowlist (single source of truth).
-# Missing/unreadable -> run the check (fail safe).
-. "$(dirname "$0")/lib/non-code-paths.sh" 2>/dev/null || {
-  echo "[pre-commit] cannot load non-code allowlist — running check to be safe."
-  pnpm check
-  exit $?
-}
+paths_lib="$(dirname "$0")/lib/non-code-paths.sh"
 
-# The staged set (Added/Copied/Modified/Renamed; deletions have no content to
-# check). `|| true` so an empty/failed read can't abort under -e.
+# Sourcing a missing file ends a POSIX shell on the spot, so look first.
+if [ ! -r "$paths_lib" ]; then
+  echo "[pre-commit] FAILED: cannot read $paths_lib, which says which files need no check."
+  echo "[pre-commit] Restore it with: git checkout HEAD -- .husky/lib/non-code-paths.sh"
+  exit 1
+fi
+. "$paths_lib"
+
+# Added, copied, modified and renamed files; a deletion has nothing to check.
 staged=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
 
 if [ -n "$staged" ] && all_non_code "$staged"; then
-  echo "[pre-commit] non-code-only staged (docs/images/pdf) — skipping check."
+  echo "[pre-commit] only docs, images or hooks staged; skipping the check."
   exit 0
 fi
 
-pnpm check
+node build/check.mjs --staged
