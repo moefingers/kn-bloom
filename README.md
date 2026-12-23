@@ -2,7 +2,9 @@
 
 One HTML file. Open it. It runs.
 
-Points materialize one by one on a circle, and every pair is joined by a chord — the complete graph Kₙ, growing point by point from K₂ to whatever ceiling you set, then rewinding or resetting. The whole app — canvas renderer, six easings, colour spectrum, presentation mode, animated-WebP exporter, fonts, favicon — is one `index.html`. Drop it on any static host, double-click it from disk, run it offline. Zero network requests at runtime, no accounts, no backend, no telemetry.
+Points materialize one by one on a circle, and every pair is joined by a chord — the complete graph Kₙ, growing point by point from a minimum you set (K₁ by default) to a maximum of up to K₂₄, then rewinding or resetting. The whole app — canvas renderer, six easings, colour spectrum, presentation mode, animated-WebP exporter, favicon — is one `index.html`. Drop it on any static host or double-click it from disk. No accounts, no backend, no telemetry.
+
+The built page (the live site, and `kn-bloom.html` on each [release](https://github.com/moefingers/kn-bloom/releases)) has its fonts embedded and makes no network request, so it runs offline. The source `index.html` in this repository loads its two font families from Google Fonts, and falls back to system fonts without a connection.
 
 **Live:** https://moefingers.github.io/kn-bloom/
 
@@ -15,7 +17,7 @@ Points materialize one by one on a circle, and every pair is joined by a chord �
 - **Spectrum**: multi-colour points spread evenly around the hue wheel for the max count (so each point keeps its colour through the whole cycle), global hue rotation, blended chord gradients between neighbouring hues
 - **Stage**: background colour, guide-circle opacity
 - **Export**: one seamless cycle to an animated `.webp` — 30 / 60 / 120 fps, 128–1080 px square, cancelable, progress bar
-- **Presentation mode**: hides all chrome for a clean fullscreen stage; `Esc` or the corner button exits
+- **Presentation mode**: hides the controls so the stage fills the window (it does not switch the browser to full screen); `Esc` or the corner button exits
 - **Extras**: show point count, highlight the newest point
 - **Persistence**: every control in `localStorage`; *Defaults* clears it
 - Responsive (stacks under 760 px with a sticky, frosted stage), respects `prefers-reduced-motion` for UI transitions
@@ -38,43 +40,54 @@ Vanilla HTML, CSS, and JavaScript. Canvas 2D. No framework, no bundler, no runti
 
 ```
 pnpm install   # installs the git hooks
-pnpm dev       # http://localhost:5173/ — or just open index.html
+pnpm dev       # http://127.0.0.1:5173/ — or just open index.html
 ```
 
-`index.html` is the whole app; edit it and reload. In development it loads its two font families from Google Fonts, exactly as written in the source. `pnpm dev` is a 50-line no-cache static server for when you want an `http://` origin (device emulation, the Network panel); nothing about the app needs it.
+`index.html` is the whole app; edit it and reload. In development it loads its two font families from Google Fonts, exactly as written in the source. `pnpm dev` is a small no-cache static server for when you want an `http://` origin (device emulation, the Network panel); it answers only this machine, and nothing about the app needs it.
 
 ## Build
 
-`pnpm build` emits exactly one file: `dist/index.html` (~135 kB raw / ~62 kB gzipped). `build/build.mjs`:
+`pnpm build` emits exactly one file: `dist/index.html` (about 115 kB, 67 kB gzipped). `build/build.mjs`:
 
 1. fetches the Google Fonts stylesheet with a modern Chrome user-agent (so it gets woff2),
-2. keeps only the `latin` subset — the UI is ASCII plus `°`; the `●`, `✕`, `↑` and `↓` glyphs already fall back to the system font in the source — which cuts the font payload to roughly a quarter,
+2. keeps only the `latin` subset — which covers the UI's letters, `°`, `↑` and `↓`; `●`, `✕` and `→` come from the system font, in the source page too — and cuts the font payload to roughly a quarter,
 3. merges the two Space Grotesk weight blocks, which point at the same variable font file, into one `font-weight: 400 500` block so the file is embedded once,
-4. embeds every woff2 as a `data:` URI and replaces the `<link>` with an inline `<style>`,
+4. embeds every woff2 as a `data:` URI and replaces the `<link>` with an inline `<style>`, with the fonts' licence in a comment above it,
 5. drops the `preconnect` hints, and
-6. **refuses to write** if any `<link href>`, `<script src>`, `<img src>`, `url()`, or `@import` still points at `http(s)://`.
+6. **refuses to write** if no font was embedded, if a font address is left over, or if any tag's `href`, `src`, `srcset`, `poster` or `data` (links to click aside), any `url()` or any `@import` still points at another host.
 
-The favicon is already a `data:` URI in the source. The result makes zero network requests at runtime.
+The favicon is already a `data:` URI in the source.
+
+## Fonts
+
+The built page embeds the latin subsets of [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [IBM Plex Mono](https://github.com/IBM/plex), both under the SIL Open Font License 1.1. Their copyright notices and the licence text are in [`build/OFL.txt`](build/OFL.txt), and the build copies them into the page as a comment. The [MIT licence](LICENSE) covers the rest of the project, not the fonts.
 
 ## Verification
 
 Each gate proves one thing; none of them proves the next.
 
-- `pnpm check` (`build/check.mjs`, also the pre-commit hook) parses every inline `<script>` with `vm.Script`. **Proves:** the JavaScript is syntactically valid. **Does not prove:** it does the right thing.
-- `pnpm build` **proves:** the emitted file references no remote resource. **Does not prove:** it renders.
+- `pnpm check` (`build/check.mjs`) parses every inline `<script>`. The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid. **Does not prove:** it does the right thing.
+- `pnpm build` **proves:** the fonts are embedded, and no tag or style in the emitted file loads from another host. **Does not prove:** what its script does.
+- `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
 - Whether the animation, export, and presentation mode behave is settled only by opening `dist/index.html` in a browser — via `file://`, with DevTools' Network tab showing nothing but `data:` URIs — and watching it. Do that before cutting a release.
 
-There is no ESLint and no test runner; the check is deliberately the smallest gate that stops a broken file from shipping, not a substitute for running it.
+There is no ESLint and no test runner; these are deliberately the smallest gates that stop a broken file from shipping, not a substitute for looking at it. A pull request into `shepherd` runs all three (`.github/workflows/check.yml`).
 
 ## Deployment
 
-Built and deployed automatically to GitHub Pages via Actions on push to `shepherd` (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions** in the repository settings. Pre-commit hook runs `pnpm check` via husky (skipped for docs/image-only commits — see `.husky/lib/non-code-paths.sh`); commit-msg hook enforces [Conventional Commits](https://www.conventionalcommits.org/).
+Built, checked, smoke-tested and deployed automatically to GitHub Pages via Actions on push to `shepherd` (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions** in the repository settings. The husky hooks check each commit: pre-commit parses the staged page's script (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## Releasing
 
-Releases follow [SemVer](https://semver.org/) and are cut by pushing a `vX.Y.Z` tag. The release workflow (`.github/workflows/release.yml`) verifies the tag matches `package.json`, runs the check and the build, and creates a GitHub Release with auto-generated notes and the built file attached as `kn-bloom.html`. The Pages deploy fires separately from the same `shepherd` push.
+Releases follow [SemVer](https://semver.org/) and are cut by pushing a `vX.Y.Z` tag. The release workflow (`.github/workflows/release.yml`) verifies the tag matches `package.json`, runs the check, the build and the smoke test, and creates a GitHub Release with auto-generated notes and the built file attached as `kn-bloom.html`. The Pages deploy fires separately from the same `shepherd` push.
 
 To cut a release:
+
+1. On an up-to-date `shepherd`, look at `dist/index.html` in a browser (see [Verification](#verification)).
+2. Close the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md): put `## [X.Y.Z] — YYYY-MM-DD` under the `## [Unreleased]` heading, so the entries fall under the new version and `[Unreleased]` is empty.
+3. Update the compare links at the foot of the file: `[Unreleased]` compares `vX.Y.Z...HEAD`, and a new `[X.Y.Z]` line compares the previous tag with `vX.Y.Z`.
+4. Commit that as `docs(changelog): close the X.Y.Z section`.
+5. Run the script for the size of the change:
 
 ```
 pnpm release:patch   # 1.0.0 → 1.0.1
@@ -84,10 +97,10 @@ pnpm release:major   # 1.0.0 → 2.0.0
 
 Each script runs `pnpm version <bump>`, which bumps `package.json`, creates a `chore(release): vX.Y.Z` commit, and tags it. Then `git push --follow-tags` ships the commit to `shepherd` and the tag to origin, triggering both the Pages deploy and the release workflow.
 
-After the workflow finishes, edit the release on github.com if you want to add prose above the auto-generated commit list — see [CHANGELOG.md](CHANGELOG.md) for the project changelog kept in the repo.
+After the workflow finishes, edit the release on github.com if you want to add prose above the auto-generated commit list.
 
-If a tag push produces no Release run (this happened once, on the repository's very first push, when the branch and tag landed together in an empty repo), delete and re-push the tag: `git push origin :refs/tags/vX.Y.Z && git push origin vX.Y.Z`.
+If a tag push produces no Release run, delete and re-push the tag: `git push origin :refs/tags/vX.Y.Z && git push origin vX.Y.Z`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The embedded fonts keep their own: see [Fonts](#fonts).

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Pull request check.** A pull request into `shepherd` runs the check, the build and the smoke test, with a read-only token (`.github/workflows/check.yml`).
+- **Smoke test.** `pnpm smoke` (`build/smoke.mjs`, zero dependencies) opens the built page in headless Chrome and fails unless its script runs, the console holds no error and the page makes no network request. The deploy and the release run it too.
+- **Font licence.** The built page carries the copyright notices and the SIL Open Font License of the two families it embeds, from `build/OFL.txt`. This adds about 4.5 kB (2.5 kB gzipped).
+- **Dependabot.** Weekly pull requests for the actions and the npm packages, for releases at least three days old.
+- `CLAUDE.md`: the project's ground rules on one page, for coding agents and newcomers.
+
+### Changed
+- The workflows run on Node 26 and pnpm 12, pin every action to a full commit, and give each job only the permissions it needs. A Pages deploy that has started is left to finish.
+- The pre-commit hook checks `index.html` as it is staged, not as it is on disk.
+- `pnpm dev` listens on 127.0.0.1 only, and doesn't serve `.git` or any other dot-file.
+
+### Fixed
+- `pnpm build` fails when it embedded no font, or left a font address behind, where it used to write a page without its fonts.
+- `pnpm build` refuses remote addresses in single quotes, without quotes and without a protocol (`//host`), and names each one it finds. It used to see only double-quoted `http(s)` ones.
+- `pnpm build` escapes `</style` inside the fonts' stylesheet.
+- `pnpm check` parses module scripts, which it used to skip.
+- `pnpm dev` answers 400 to a malformed address, where it used to crash.
+- The commit-msg hook refuses a trailing period, as its message says.
+- README: sizes, what loads from the network, which glyphs come from the system font, and the steps of a release.
+
 ## [1.1.0] — 2026-08-30
 
 ### Added
