@@ -103,10 +103,14 @@
   body.presentation #exitPres{display:block}
 
   @media (max-width:760px){
+    :root{--stage-h:min(100vw,68vh)}
+    /* Keeps a focused control out from under the sticky stage. Firefox leaves one alone
+       that shows at all below the padding, so it is the tallest control plus its outline. */
+    html{scroll-padding:calc(var(--stage-h) + 44px) 0 12px}
     body{display:block; height:auto; overflow:auto}
     .app{flex-direction:column}
     .stage{
-      height:min(100vw,68vh);
+      flex:none; height:var(--stage-h);
       position:sticky; top:0; z-index:5;
       background:var(--stage-bg-glass, rgba(5,7,12,.72));
       -webkit-backdrop-filter:blur(14px);
