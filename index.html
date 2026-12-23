@@ -140,6 +140,7 @@
     <canvas id="cv" aria-label="Animated points on a circle connected by chords"></canvas>
   </div>
 
+  <!-- autocomplete="off": Firefox otherwise refills controls on a reload, over Defaults and the stored settings. -->
   <aside class="panel chrome">
     <div class="group">
       <h2>Motion</h2>
@@ -148,22 +149,22 @@
         <button class="btn" id="resetBtn">Restart</button>
         <button class="btn" id="defaultsBtn">Defaults</button>
       </div>
-      <div class="row"><label for="moveMs">Move time</label><input type="range" id="moveMs" min="100" max="4000" step="50" value="650"><span class="val" id="moveMsVal"></span></div>
-      <div class="row"><label for="birthMs">Birth time</label><input type="range" id="birthMs" min="50" max="2000" step="25" value="175"><span class="val" id="birthMsVal"></span></div>
-      <div class="row"><label for="minN">Min points</label><input type="range" id="minN" min="1" max="24" step="1" value="1"><span class="val" id="minNVal"></span></div>
-      <div class="row"><label for="maxN">Max points</label><input type="range" id="maxN" min="1" max="24" step="1" value="7"><span class="val" id="maxNVal"></span></div>
-      <div class="row"><label for="seamN">Loop seam</label><input type="range" id="seamN" min="1" max="24" step="1" value="1"><span class="val" id="seamNVal"></span></div>
+      <div class="row"><label for="moveMs">Move time</label><input autocomplete="off" type="range" id="moveMs" min="100" max="4000" step="50" value="650"><span class="val" id="moveMsVal"></span></div>
+      <div class="row"><label for="birthMs">Birth time</label><input autocomplete="off" type="range" id="birthMs" min="50" max="2000" step="25" value="175"><span class="val" id="birthMsVal"></span></div>
+      <div class="row"><label for="minN">Min points</label><input autocomplete="off" type="range" id="minN" min="1" max="24" step="1" value="1"><span class="val" id="minNVal"></span></div>
+      <div class="row"><label for="maxN">Max points</label><input autocomplete="off" type="range" id="maxN" min="1" max="24" step="1" value="7"><span class="val" id="maxNVal"></span></div>
+      <div class="row"><label for="seamN">Loop seam</label><input autocomplete="off" type="range" id="seamN" min="1" max="24" step="1" value="1"><span class="val" id="seamNVal"></span></div>
       <div class="row"><label for="seamDir">Seam heads</label>
-        <select id="seamDir">
+        <select autocomplete="off" id="seamDir">
           <option value="1">Up (increment)</option>
           <option value="-1">Down (decrement)</option>
         </select>
       </div>
-      <div class="row"><label for="stepPause">Step pause</label><input type="range" id="stepPause" min="0" max="3000" step="50" value="0"><span class="val" id="stepPauseVal"></span></div>
-      <div class="row"><label for="turnPause">Turn pause</label><input type="range" id="turnPause" min="0" max="5000" step="50" value="600"><span class="val" id="turnPauseVal"></span></div>
-      <div class="row"><label for="fadeMs">Fade</label><input type="range" id="fadeMs" min="0" max="2000" step="50" value="300"><span class="val" id="fadeMsVal"></span></div>
+      <div class="row"><label for="stepPause">Step pause</label><input autocomplete="off" type="range" id="stepPause" min="0" max="3000" step="50" value="0"><span class="val" id="stepPauseVal"></span></div>
+      <div class="row"><label for="turnPause">Turn pause</label><input autocomplete="off" type="range" id="turnPause" min="0" max="5000" step="50" value="600"><span class="val" id="turnPauseVal"></span></div>
+      <div class="row"><label for="fadeMs">Fade</label><input autocomplete="off" type="range" id="fadeMs" min="0" max="2000" step="50" value="300"><span class="val" id="fadeMsVal"></span></div>
       <div class="row"><label for="easing">Easing</label>
-        <select id="easing">
+        <select autocomplete="off" id="easing">
           <option value="inout">Ease in-out</option>
           <option value="linear">Linear</option>
           <option value="in">Ease in</option>
@@ -173,55 +174,55 @@
         </select>
       </div>
       <div id="elasticRows">
-        <div class="row"><label for="elasticAmp">Wobble amp</label><input type="range" id="elasticAmp" min="0" max="4" step="0.1" value="1"><span class="val" id="elasticAmpVal"></span></div>
-        <div class="row"><label for="elasticDecay">Wobble decay</label><input type="range" id="elasticDecay" min="2" max="20" step="0.5" value="10"><span class="val" id="elasticDecayVal"></span></div>
+        <div class="row"><label for="elasticAmp">Wobble amp</label><input autocomplete="off" type="range" id="elasticAmp" min="0" max="4" step="0.1" value="1"><span class="val" id="elasticAmpVal"></span></div>
+        <div class="row"><label for="elasticDecay">Wobble decay</label><input autocomplete="off" type="range" id="elasticDecay" min="2" max="20" step="0.5" value="10"><span class="val" id="elasticDecayVal"></span></div>
       </div>
-      <div class="row check"><label for="reverse">Rewind at the end (ping-pong)</label><input type="checkbox" id="reverse" checked></div>
-      <div class="row check"><label for="loop">Snap back to the seam at the end</label><input type="checkbox" id="loop"></div>
+      <div class="row check"><label for="reverse">Rewind at the end (ping-pong)</label><input autocomplete="off" type="checkbox" id="reverse" checked></div>
+      <div class="row check"><label for="loop">Snap back to the seam at the end</label><input autocomplete="off" type="checkbox" id="loop"></div>
       <p class="note">All times are real milliseconds: move time is each glide, birth time is the materialize and dissolve beat, step pause follows each formation, turn pause holds at either end, and fade overlaps the movement so change is visible in flight. Rewind takes precedence over the snap back.</p>
       <p class="note">The seam is where the loop is cut: the count it starts from, and the direction it leaves in. At the minimum it can only head up, at the maximum only down. Anywhere between, either way is open &mdash; a seam of 3 heading down on a 1&ndash;7 range runs 3&#8202;&rarr;&#8202;1&#8202;&rarr;&#8202;7&#8202;&rarr;&#8202;3. An export is exactly one lap from the seam back to it.</p>
     </div>
 
     <div class="group">
       <h2>Lines</h2>
-      <div class="row"><label for="lineW">Thickness</label><input type="range" id="lineW" min="0.25" max="5" step="0.25" value="1.25"><span class="val" id="lineWVal"></span></div>
-      <div class="row"><label for="lineGlow">Glow</label><input type="range" id="lineGlow" min="0" max="40" step="1" value="14"><span class="val" id="lineGlowVal"></span></div>
-      <div class="row"><label for="lineAlpha">Opacity</label><input type="range" id="lineAlpha" min="5" max="100" step="1" value="75"><span class="val" id="lineAlphaVal"></span></div>
-      <div class="row"><label for="lineColor">Color</label><input type="color" id="lineColor" value="#6ee7ff"><span class="val" id="lineColorVal"></span></div>
+      <div class="row"><label for="lineW">Thickness</label><input autocomplete="off" type="range" id="lineW" min="0.25" max="5" step="0.25" value="1.25"><span class="val" id="lineWVal"></span></div>
+      <div class="row"><label for="lineGlow">Glow</label><input autocomplete="off" type="range" id="lineGlow" min="0" max="40" step="1" value="14"><span class="val" id="lineGlowVal"></span></div>
+      <div class="row"><label for="lineAlpha">Opacity</label><input autocomplete="off" type="range" id="lineAlpha" min="5" max="100" step="1" value="75"><span class="val" id="lineAlphaVal"></span></div>
+      <div class="row"><label for="lineColor">Color</label><input autocomplete="off" type="color" id="lineColor" value="#6ee7ff"><span class="val" id="lineColorVal"></span></div>
     </div>
 
     <div class="group">
       <h2>Points</h2>
-      <div class="row"><label for="dotSize">Size</label><input type="range" id="dotSize" min="0" max="12" step="0.5" value="4.5"><span class="val" id="dotSizeVal"></span></div>
-      <div class="row"><label for="dotGlow">Glow</label><input type="range" id="dotGlow" min="0" max="40" step="1" value="10"><span class="val" id="dotGlowVal"></span></div>
-      <div class="row"><label for="dotColor">Color</label><input type="color" id="dotColor" value="#ffffff"><span class="val" id="dotColorVal"></span></div>
+      <div class="row"><label for="dotSize">Size</label><input autocomplete="off" type="range" id="dotSize" min="0" max="12" step="0.5" value="4.5"><span class="val" id="dotSizeVal"></span></div>
+      <div class="row"><label for="dotGlow">Glow</label><input autocomplete="off" type="range" id="dotGlow" min="0" max="40" step="1" value="10"><span class="val" id="dotGlowVal"></span></div>
+      <div class="row"><label for="dotColor">Color</label><input autocomplete="off" type="color" id="dotColor" value="#ffffff"><span class="val" id="dotColorVal"></span></div>
     </div>
 
     <div class="group">
       <h2>Spectrum</h2>
-      <div class="row check"><label for="multiOn">Multi-color points</label><input type="checkbox" id="multiOn" checked></div>
-      <div class="row"><label for="baseHue">Hue</label><input type="range" id="baseHue" min="0" max="360" step="1" value="0"><span class="val" id="baseHueVal"></span></div>
-      <div class="row check"><label for="blendLines">Blend lines between points</label><input type="checkbox" id="blendLines" checked></div>
+      <div class="row check"><label for="multiOn">Multi-color points</label><input autocomplete="off" type="checkbox" id="multiOn" checked></div>
+      <div class="row"><label for="baseHue">Hue</label><input autocomplete="off" type="range" id="baseHue" min="0" max="360" step="1" value="0"><span class="val" id="baseHueVal"></span></div>
+      <div class="row check"><label for="blendLines">Blend lines between points</label><input autocomplete="off" type="checkbox" id="blendLines" checked></div>
       <p class="note">Saturated hues are spread evenly around the wheel for the max point count, so each point keeps its own color through the whole cycle. Hue rotates the entire palette.</p>
     </div>
 
     <div class="group">
       <h2>Stage</h2>
-      <div class="row"><label for="bgColor">Background</label><input type="color" id="bgColor" value="#05070c"><span class="val" id="bgColorVal"></span></div>
-      <div class="row"><label for="ringAlpha">Circle</label><input type="range" id="ringAlpha" min="0" max="100" step="1" value="10"><span class="val" id="ringAlphaVal"></span></div>
+      <div class="row"><label for="bgColor">Background</label><input autocomplete="off" type="color" id="bgColor" value="#05070c"><span class="val" id="bgColorVal"></span></div>
+      <div class="row"><label for="ringAlpha">Circle</label><input autocomplete="off" type="range" id="ringAlpha" min="0" max="100" step="1" value="10"><span class="val" id="ringAlphaVal"></span></div>
     </div>
 
     <div class="group export-group">
       <h2>Export</h2>
       <div class="row"><label for="expFps">Frame rate</label>
-        <select id="expFps">
+        <select autocomplete="off" id="expFps">
           <option value="60" selected>60 fps</option>
           <option value="120">120 fps</option>
           <option value="30">30 fps</option>
         </select>
       </div>
       <div class="row"><label for="expSize">Size</label>
-        <select id="expSize">
+        <select autocomplete="off" id="expSize">
           <option value="1080">1080 x 1080</option>
           <option value="768" selected>768 x 768</option>
           <option value="512">512 x 512</option>
@@ -243,8 +244,8 @@
 
     <div class="group">
       <h2>Extras</h2>
-      <div class="row check"><label for="showCount">Show point count</label><input type="checkbox" id="showCount"></div>
-      <div class="row check"><label for="highlightNew">Highlight newest point</label><input type="checkbox" id="highlightNew"></div>
+      <div class="row check"><label for="showCount">Show point count</label><input autocomplete="off" type="checkbox" id="showCount"></div>
+      <div class="row check"><label for="highlightNew">Highlight newest point</label><input autocomplete="off" type="checkbox" id="highlightNew"></div>
       <p class="note">Both stay off for a clean look; turn them on when you want to follow the mechanics.</p>
     </div>
   </aside>
@@ -779,9 +780,8 @@
     var upd = function () {
       cfg[key] = parseFloat(el.value) * (scale || 1);
       out.textContent = fmt(parseFloat(el.value));
-      saveStored();
     };
-    el.addEventListener('input', upd);
+    el.addEventListener('input', function () { upd(); choose(key); });
     upd();
   }
   function bindColor(id, key, after) {
@@ -790,21 +790,20 @@
       cfg[key] = el.value;
       out.textContent = el.value;
       if (after) after(el.value);
-      saveStored();
     };
-    el.addEventListener('input', upd);
+    el.addEventListener('input', function () { upd(); choose(key); });
     upd();
   }
   function bindCheck(id, key) {
     var el = $(id);
-    var upd = function () { cfg[key] = el.checked; saveStored(); };
-    el.addEventListener('change', upd);
+    var upd = function () { cfg[key] = el.checked; };
+    el.addEventListener('change', function () { upd(); choose(key); });
     upd();
   }
   function bindSelect(id, key) {
     var el = $(id);
-    var upd = function () { cfg[key] = el.value; saveStored(); };
-    el.addEventListener('change', upd);
+    var upd = function () { cfg[key] = el.value; };
+    el.addEventListener('change', function () { upd(); choose(key); });
     upd();
   }
 
@@ -823,13 +822,20 @@
   var CHECK_MAP = { loop: 'loop', reverse: 'reverse', multiOn: 'multiOn',
                     blendLines: 'blendLines', showCount: 'showCount', highlightNew: 'highlightNew' };
 
+  // Only what the person has chosen is stored; every other setting follows the page's defaults.
+  var chosen = {};
   var saveTimer = null;
+  function choose(key) { chosen[key] = true; saveStored(); }
   function saveStored() {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
+      var c = {};
+      for (var k in chosen) if (k in cfg) c[k] = cfg[k];
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify({
-          c: cfg, fps: $('expFps').value, size: $('expSize').value
+          c: c,
+          fps: chosen.fps ? $('expFps').value : undefined,
+          size: chosen.size ? $('expSize').value : undefined
         }));
       } catch (e) {}
     }, 250);
@@ -838,7 +844,8 @@
   function setSelect(id, v) {
     var el = $(id);
     for (var i = 0; i < el.options.length; i++)
-      if (el.options[i].value === String(v)) { el.value = String(v); return; }
+      if (el.options[i].value === String(v)) { el.value = String(v); return true; }
+    return false;
   }
 
   function applyStored() {
@@ -852,21 +859,25 @@
     var c = saved.c;
     if (c && typeof c === 'object') {
       for (var rk in RANGE_MAP) {
-        if (typeof c[rk] === 'number' && isFinite(c[rk]))
+        if (typeof c[rk] === 'number' && isFinite(c[rk])) {
           $(RANGE_MAP[rk][0]).value = String(c[rk] / RANGE_MAP[rk][1]);
+          chosen[rk] = true;
+        }
       }
       for (var ck in COLOR_MAP) {
-        if (typeof c[ck] === 'string' && /^#[0-9a-fA-F]{6}$/.test(c[ck]))
+        if (typeof c[ck] === 'string' && /^#[0-9a-fA-F]{6}$/.test(c[ck])) {
           $(COLOR_MAP[ck]).value = c[ck];
+          chosen[ck] = true;
+        }
       }
       for (var bk in CHECK_MAP) {
-        if (typeof c[bk] === 'boolean') $(CHECK_MAP[bk]).checked = c[bk];
+        if (typeof c[bk] === 'boolean') { $(CHECK_MAP[bk]).checked = c[bk]; chosen[bk] = true; }
       }
-      if (typeof c.easing === 'string') setSelect('easing', c.easing);
-      if (c.seamDir === 1 || c.seamDir === -1) setSelect('seamDir', c.seamDir);
+      if (typeof c.easing === 'string' && setSelect('easing', c.easing)) chosen.easing = true;
+      if (c.seamDir === 1 || c.seamDir === -1) { setSelect('seamDir', c.seamDir); chosen.seamDir = true; }
     }
-    if (saved.fps != null) setSelect('expFps', saved.fps);
-    if (saved.size != null) setSelect('expSize', saved.size);
+    if (saved.fps != null && setSelect('expFps', saved.fps)) chosen.fps = true;
+    if (saved.size != null && setSelect('expSize', saved.size)) chosen.size = true;
   }
 
   applyStored();
@@ -877,6 +888,11 @@
     var minEl = $('minN'), maxEl = $('maxN'), seamEl = $('seamN'), dirEl = $('seamDir');
     var minOut = $('minNVal'), maxOut = $('maxNVal'), seamOut = $('seamNVal');
     var upOpt = dirEl.options[0], downOpt = dirEl.options[1];
+    // Each of the four can move the others, so a change to one stores them all.
+    function change(mover) {
+      apply(mover);
+      choose('minN'); choose('maxN'); choose('seamN'); choose('seamDir');
+    }
     function apply(mover) {
       var lo = Math.round(parseFloat(minEl.value));
       var hi = Math.round(parseFloat(maxEl.value));
@@ -905,12 +921,11 @@
       minOut.textContent = String(lo);
       maxOut.textContent = String(hi);
       seamOut.textContent = String(seam) + (dir === 1 ? ' ↑' : ' ↓');
-      saveStored();
     }
-    minEl.addEventListener('input', function () { apply('min'); });
-    maxEl.addEventListener('input', function () { apply('max'); });
-    seamEl.addEventListener('input', function () { apply('seam'); });
-    dirEl.addEventListener('change', function () { apply('dir'); resetState(st, cfg); });
+    minEl.addEventListener('input', function () { change('min'); });
+    maxEl.addEventListener('input', function () { change('max'); });
+    seamEl.addEventListener('input', function () { change('seam'); });
+    dirEl.addEventListener('change', function () { change('dir'); resetState(st, cfg); });
     apply('max');
   })();
   bindRange('stepPause', 'stepPause', function (v) { return Math.round(v) + 'ms'; });
@@ -956,14 +971,15 @@
   });
   $('resetBtn').addEventListener('click', function () { resetState(st, cfg); });
   $('defaultsBtn').addEventListener('click', function () {
+    clearTimeout(saveTimer);
     try {
       localStorage.removeItem(STORE_KEY);
       localStorage.removeItem(LEGACY_KEY);
     } catch (e) {}
     location.reload();
   });
-  $('expFps').addEventListener('change', saveStored);
-  $('expSize').addEventListener('change', saveStored);
+  $('expFps').addEventListener('change', function () { choose('fps'); });
+  $('expSize').addEventListener('change', function () { choose('size'); });
 
   var hintTimer = null;
   function setPresentation(on) {
