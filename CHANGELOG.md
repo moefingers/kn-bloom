@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Links that carry a look.** The address keeps up with the settings (`#v1&maxN=12&easing=linear`), so copying it shares the figure on screen. A look opened from a link leaves your stored settings alone until you change something; then it becomes yours. The usual look keeps the plain address.
+- **The figure alone.** `view=stage` in a link fills the window with the figure and shows no controls, to embed it or to use it as a wallpaper. `Esc` leads to the whole page.
+- **Link previews.** The page has a description, a canonical address and Open Graph tags, so a shared link shows a title and a summary.
+
 ## [1.2.0] — 2026-12-23
 
 ### Added

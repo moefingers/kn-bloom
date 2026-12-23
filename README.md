@@ -20,6 +20,7 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 - **Presentation mode**: hides the controls so the stage fills the window (it does not switch the browser to full screen); `Esc` or the corner button exits
 - **Extras**: show point count, highlight the newest point
 - **Persistence**: every control in `localStorage`; *Defaults* clears it
+- **Links**: the address carries the look, so copying it shares what is on screen; `view=stage` shows the figure alone (see [Links](#links))
 - Responsive (stacks under 760 px with a sticky, frosted stage), respects `prefers-reduced-motion`: no UI transitions, and the page opens paused on the complete figure
 
 ## How it works
@@ -31,6 +32,28 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 **Export** — the cycle's frames are first listed from the settings (at most 9,000), then rendered one by one to an offscreen canvas. Each frame is encoded with `canvas.toBlob('image/webp')`, its `VP8` / `VP8L` / `ALPH` chunks are lifted out of the RIFF container, and the frames are muxed by hand into an animated WebP (`VP8X` + `ANIM` + `ANMF`, infinite loop). Frame durations accumulate fractional milliseconds so 60 fps stays exact across the file. Needs a browser that can *encode* WebP (Chromium); others get a plain message instead of a broken file.
 
 **Persistence** — settings live under `kn-bloom-settings-v2`, with a one-way read of the older `chord-bloom-settings-v2` key so earlier saves carry over.
+
+## Links
+
+The address bar is a link to the look on the stage. Copy it, and whoever opens it sees the same figure:
+
+```
+https://moefingers.github.io/kn-bloom/#v1&maxN=12&easing=linear
+```
+
+- `v1` is the format. After it come only the settings that differ from the format's own defaults, by the names of the controls' `id`s (`bg` for the background): numbers as the sliders have them, opacities in percent, colours as `ff8a3d`, switches as `1` or `0`, `seamDir` as `up` or `down`. The usual look has no text at all. The export's frame rate and size are not part of a look.
+- What a link holds is checked against the controls. A number out of range is brought into it; a name or a value the page doesn't know is left out, and the rest still counts. A text of another format is left alone.
+- The defaults behind `v1` are frozen in `<script id="link">`, apart from the page's own, so a link keeps its look when the page's defaults change.
+- **Your own settings are safe.** A link's look is shown, not stored. Change any setting and that look becomes yours, stored in place of what you had; until then, the page opened without a link shows your own again.
+- Everything after `#` stays in the browser: it is never sent to a server.
+
+**The figure alone.** Add `view=stage` for the figure filling the window, with no controls, to embed or to use as a wallpaper:
+
+```html
+<iframe src="https://moefingers.github.io/kn-bloom/#v1&maxN=9&view=stage" title="An animated complete graph" width="600" height="600"></iframe>
+```
+
+`Esc` leads from there to the whole page. For someone who asks their system for less motion, the figure stands still, complete.
 
 ## Stack
 
@@ -47,7 +70,7 @@ pnpm dev       # http://127.0.0.1:5173/ — or just open index.html
 
 ## Build
 
-`pnpm build` emits exactly one file: `dist/index.html` (about 115 kB, 67 kB gzipped). `build/build.mjs`:
+`pnpm build` emits exactly one file: `dist/index.html` (about 134 kB, 73 kB gzipped). `build/build.mjs`:
 
 1. fetches the Google Fonts stylesheet with a modern Chrome user-agent (so it gets woff2),
 2. keeps only the `latin` subset — which covers the UI's letters, `°`, `↑` and `↓`; `●`, `✕` and `→` come from the system font, in the source page too — and cuts the font payload to roughly a quarter,
@@ -66,7 +89,7 @@ The built page embeds the latin subsets of [Space Grotesk](https://github.com/fl
 
 Each gate proves one thing; none of them proves the next.
 
-- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
+- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as link texts and reads them back, and reads hostile texts (`build/link-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
 - `pnpm build` **proves:** the fonts are embedded, and no tag or style in the emitted file loads from another host. **Does not prove:** what its script does.
 - `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
 - Whether the animation, export, and presentation mode behave is settled only by opening `dist/index.html` in a browser — via `file://`, with DevTools' Network tab showing nothing but `data:` URIs — and watching it. Do that before cutting a release.

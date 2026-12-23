@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kn Bloom</title>
+<meta name="description" content="Points appear one by one on a circle, each joined to every other: the complete graph, animated, with every setting in reach and a seamless loop to save.">
+<link rel="canonical" href="https://moefingers.github.io/kn-bloom/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kₙ Bloom">
+<meta property="og:title" content="Kₙ Bloom: the complete graph, growing point by point">
+<meta property="og:description" content="Points appear one by one on a circle, each joined to every other. Tune it, watch it, save a seamless loop.">
+<meta property="og:url" content="https://moefingers.github.io/kn-bloom/">
+<meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307090f'/%3E%3Cg stroke='%236ee7ff' stroke-width='1.4' stroke-opacity='.85' fill='none'%3E%3Cpath d='M16 6L26 16L16 26L6 16Z'/%3E%3Cpath d='M16 6V26M6 16H26'/%3E%3C/g%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='16' cy='6' r='2.2'/%3E%3Ccircle cx='26' cy='16' r='2.2'/%3E%3Ccircle cx='16' cy='26' r='2.2'/%3E%3Ccircle cx='6' cy='16' r='2.2'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -108,6 +116,9 @@
   body.presentation aside.panel{display:none}
   body.presentation #exitPres,body.presentation #presHint{display:block}
 
+  /* The figure alone, filling the window: a link's view=stage. */
+  html[data-view=stage] :is(.chrome,#presPlay,#exitPres,#presHint){display:none}
+
   @media (max-width:760px){
     :root{--stage-h:min(100vw,68vh)}
     /* Keeps a focused control out from under the sticky stage. Firefox leaves one alone
@@ -124,7 +135,7 @@
       border-bottom:1px solid var(--hair);
     }
     aside.panel{width:auto; border-left:none; border-top:1px solid var(--hair)}
-    body.presentation .stage{height:100dvh; border-bottom:none}
+    body.presentation .stage,html[data-view=stage] .stage{height:100dvh; border-bottom:none}
   }
   /* A phone's header: the title and buttons on one row, the subtitle on its own below. */
   @media (max-width:560px){
@@ -137,6 +148,108 @@
     body.presentation #presPlay{display:block}
   }
 </style>
+<script id="link">
+/* The look as a link's text, and back: #v1&maxN=12&easing=linear. The text names only
+   what differs from V1, so it stays short. Both ways are functions of their arguments,
+   and nothing here touches the page. `pnpm check` tests it (build/link-test.mjs). */
+var Link = (function () {
+  'use strict';
+
+  // What a v1 link leaves out. These are the links' own defaults, frozen: the page's may
+  // change, and a change here would change the look of every link already made.
+  var V1 = Object.freeze({
+    minN: 1, maxN: 7, seamN: 1, seamDir: 1, loop: false, reverse: true,
+    moveMs: 650, birthMs: 175,
+    stepPause: 0, turnPause: 600, fadeMs: 300, easing: 'elastic',
+    elasticAmp: 1, elasticDecay: 10,
+    lineW: 1.25, lineGlow: 14, lineAlpha: 0.75, lineColor: '#6ee7ff',
+    dotSize: 4.5, dotGlow: 10, dotColor: '#ffffff',
+    multiOn: true, baseHue: 0, blendLines: true,
+    bg: '#05070c', ringAlpha: 0.10,
+    showCount: false, highlightNew: false
+  });
+  // Each number's least, most and step, as its slider has them. The two opacities are in
+  // percent there and in a link, and fractions in the settings.
+  var NUMBERS = {
+    minN: [1, 24, 1], maxN: [1, 24, 1], seamN: [1, 24, 1],
+    moveMs: [100, 4000, 50], birthMs: [50, 2000, 25],
+    stepPause: [0, 3000, 50], turnPause: [0, 5000, 50], fadeMs: [0, 2000, 50],
+    elasticAmp: [0, 4, 0.1], elasticDecay: [2, 20, 0.5],
+    lineW: [0.25, 5, 0.25], lineGlow: [0, 40, 1], lineAlpha: [5, 100, 1],
+    dotSize: [0, 12, 0.5], dotGlow: [0, 40, 1], ringAlpha: [0, 100, 1], baseHue: [0, 360, 1]
+  };
+  var PERCENT = { lineAlpha: true, ringAlpha: true };
+  var CHOICES = {
+    seamDir: { up: 1, down: -1 },
+    easing: { inout: 'inout', linear: 'linear', 'in': 'in', out: 'out', overshoot: 'overshoot', elastic: 'elastic' }
+  };
+
+  // Own keys only, so that a text naming __proto__ or constructor names nothing.
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function numberFrom(k, text) {
+    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(text)) return undefined;
+    var lo = NUMBERS[k][0], hi = NUMBERS[k][1], step = NUMBERS[k][2];
+    var v = Math.max(lo, Math.min(hi, Number(text)));
+    v = Number((lo + Math.round((v - lo) / step) * step).toFixed(2));
+    return PERCENT[k] ? v * 0.01 : v;
+  }
+
+  // One setting from its text; undefined when the text is no value of it.
+  function valueFrom(k, text) {
+    if (has(NUMBERS, k)) return numberFrom(k, text);
+    if (has(CHOICES, k)) return has(CHOICES[k], text) ? CHOICES[k][text] : undefined;
+    if (typeof V1[k] === 'boolean') return text === '1' ? true : text === '0' ? false : undefined;
+    return /^#?[0-9a-f]{6}$/i.test(text) ? '#' + text.slice(-6).toLowerCase() : undefined;
+  }
+
+  function textOf(k, v) {
+    if (has(NUMBERS, k)) return String(Number((PERCENT[k] ? v * 100 : v).toFixed(2)));
+    if (has(CHOICES, k)) for (var name in CHOICES[k]) if (CHOICES[k][name] === v) return name;
+    return typeof v === 'boolean' ? (v ? '1' : '0') : v.replace('#', '');
+  }
+
+  // The text for the look c, without its #. The page's own defaults (usual) need none.
+  // view is null, or 'stage' for a link that shows the figure alone.
+  function write(c, usual, view) {
+    var parts = ['v1'], plain = !view;
+    for (var k in V1) {
+      if (textOf(k, c[k]) !== textOf(k, V1[k])) parts.push(k + '=' + textOf(k, c[k]));
+      if (textOf(k, c[k]) !== textOf(k, usual[k])) plain = false;
+    }
+    if (view) parts.push('view=' + view);
+    return plain ? '' : parts.join('&');
+  }
+
+  // The look a text holds, as { c, view }, with or without its #; null when it is no v1
+  // link. What it doesn't know, or can't be, is left out; of a key given twice the last counts.
+  function read(text) {
+    text = text.replace(/^#/, '');
+    try { text = decodeURIComponent(text); } catch (e) {}  // some apps escape & and = when passing a link on
+    var parts = text.split('&'), c = {}, view = null;
+    if (parts[0] !== 'v1') return null;
+    for (var k in V1) c[k] = V1[k];
+    for (var i = 1; i < parts.length; i++) {
+      var eq = parts[i].indexOf('='), key = parts[i].slice(0, Math.max(0, eq)), v = parts[i].slice(eq + 1);
+      if (key === 'view') view = v === 'stage' ? v : null;
+      if (!has(V1, key)) continue;
+      v = valueFrom(key, v);
+      if (v !== undefined) c[key] = v;
+    }
+    c.minN = Math.min(c.minN, c.maxN);
+    return { c: c, view: view };
+  }
+
+  return { V1: V1, NUMBERS: NUMBERS, write: write, read: read };
+})();
+</script>
+<script>
+// The figure alone (#v1&view=stage): said before the page is drawn, so its controls never flash.
+(function () {
+  var link = Link.read(location.hash);
+  if (link && link.view) document.documentElement.setAttribute('data-view', link.view);
+})();
+</script>
 </head>
 <body>
 
@@ -485,6 +598,7 @@ var Lap = (function () {
     showCount: false, highlightNew: false
   };
 
+  var root = document.documentElement;
   var stage = document.getElementById('stage');
   var cv = document.getElementById('cv');
   var ctx = cv.getContext('2d');
@@ -818,6 +932,7 @@ var Lap = (function () {
       setStatus('Export failed (' + (e && e.message || e) + '). A smaller size or a lower frame rate needs less memory.');
     } finally {
       setExporting(false);
+      if (location.hash !== seenHash) readAddress(); else writeAddress();  // both waited for this
     }
   }
 
@@ -902,6 +1017,10 @@ var Lap = (function () {
 
   function $(id) { return document.getElementById(id); }
 
+  // Each reads its control into cfg and shows its value.
+  var readers = [];
+  function readControls() { readers.forEach(function (upd) { upd(); }); }
+
   function bindRange(id, key, fmt, scale) {
     var el = $(id), out = $(id + 'Val');
     var upd = function () {
@@ -909,7 +1028,7 @@ var Lap = (function () {
       out.textContent = fmt(parseFloat(el.value));
     };
     el.addEventListener('input', function () { upd(); choose(key); });
-    upd();
+    readers.push(upd);
   }
   function bindColor(id, key, after) {
     var el = $(id), out = $(id + 'Val');
@@ -919,19 +1038,19 @@ var Lap = (function () {
       if (after) after(el.value);
     };
     el.addEventListener('input', function () { upd(); choose(key); });
-    upd();
+    readers.push(upd);
   }
   function bindCheck(id, key) {
     var el = $(id);
     var upd = function () { cfg[key] = el.checked; };
     el.addEventListener('change', function () { upd(); choose(key); });
-    upd();
+    readers.push(upd);
   }
   function bindSelect(id, key) {
     var el = $(id);
     var upd = function () { cfg[key] = el.value; };
     el.addEventListener('change', function () { upd(); choose(key); });
-    upd();
+    readers.push(upd);
   }
 
   var STORE_KEY = 'kn-bloom-settings-v2';
@@ -951,29 +1070,50 @@ var Lap = (function () {
 
   // Only what the person has chosen is stored; every other setting follows the page's defaults.
   var chosen = {};
+  // While a link's look is on the stage, the person's own choices, which it leaves alone;
+  // null when the look on the stage is their own.
+  var ownChoices = null;
+  var usual;          // the page's defaults
+  var canStore;       // whether the browser keeps settings here
   var saveTimer = null;
-  function choose(key) { chosen[key] = true; stale = true; saveStored(); }
-  function saveStored() {
+  function choose(key) {
+    chosen[key] = true;
+    stale = true;
+    // The first change to a link's look makes that look the person's own. It is written at
+    // once, or a reload right after would show the link again.
+    if (ownChoices && key in cfg) {
+      for (var k in cfg) if (cfg[k] !== usual[k]) chosen[k] = true;
+      ownChoices = null;
+      save();
+    }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(writeStored, 250);
+    saveTimer = setTimeout(save, 250);
+  }
+  function save() { writeStored(); writeAddress(); }
+  function choicesNow() {
+    var c = {};
+    for (var k in chosen) if (k in cfg) c[k] = cfg[k];
+    return c;
   }
   function writeStored() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    var c = {};
-    for (var k in chosen) if (k in cfg) c[k] = cfg[k];
+    var c = ownChoices || choicesNow();
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         c: c,
         fps: chosen.fps ? $('expFps').value : undefined,
         size: chosen.size ? $('expSize').value : undefined
       }));
-    } catch (e) {}
+      canStore = true;
+    } catch (e) { canStore = false; }
   }
-  // A change still waiting is written before the page goes. A phone may only ever hide it.
+  // A change still waiting is stored before the page goes. A phone may only ever hide it.
+  // The address waits until the page shows again: Safari forgets an entry's mark when it
+  // is written as the page goes.
   function flushStored() { if (saveTimer) writeStored(); }
   window.addEventListener('pagehide', flushStored);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) flushStored(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushStored(); else writeAddress(); });
 
   function setSelect(id, v) {
     var el = $(id);
@@ -982,39 +1122,83 @@ var Lap = (function () {
     return false;
   }
 
+  // Put the settings c holds on their controls. Returns the keys it took: a value of the
+  // wrong kind is left out.
+  function fillControls(c) {
+    var took = {};
+    // The seam's slider runs over the points in use: open it up for the seam asked for.
+    $('seamN').min = $('minN').min;
+    $('seamN').max = $('maxN').max;
+    for (var rk in RANGE_MAP) {
+      if (typeof c[rk] === 'number' && isFinite(c[rk])) {
+        $(RANGE_MAP[rk][0]).value = String(c[rk] / RANGE_MAP[rk][1]);
+        took[rk] = true;
+      }
+    }
+    for (var ck in COLOR_MAP) {
+      if (typeof c[ck] === 'string' && /^#[0-9a-fA-F]{6}$/.test(c[ck])) {
+        $(COLOR_MAP[ck]).value = c[ck];
+        took[ck] = true;
+      }
+    }
+    for (var bk in CHECK_MAP) {
+      if (typeof c[bk] === 'boolean') { $(CHECK_MAP[bk]).checked = c[bk]; took[bk] = true; }
+    }
+    if (typeof c.easing === 'string' && setSelect('easing', c.easing)) took.easing = true;
+    if (c.seamDir === 1 || c.seamDir === -1) { setSelect('seamDir', c.seamDir); took.seamDir = true; }
+    return took;
+  }
+  // Another look starts its lap from the beginning.
+  function showLook(c) { fillControls(c); readControls(); begin(); stale = true; }
+
   function applyStored() {
     var saved = null;
     try {
       var raw = localStorage.getItem(STORE_KEY);
       if (!raw) raw = localStorage.getItem(LEGACY_KEY);
+      canStore = true;
       saved = raw ? JSON.parse(raw) : null;
     } catch (e) { saved = null; }
     if (!saved || typeof saved !== 'object') return;
-    var c = saved.c;
-    if (c && typeof c === 'object') {
-      for (var rk in RANGE_MAP) {
-        if (typeof c[rk] === 'number' && isFinite(c[rk])) {
-          $(RANGE_MAP[rk][0]).value = String(c[rk] / RANGE_MAP[rk][1]);
-          chosen[rk] = true;
-        }
-      }
-      for (var ck in COLOR_MAP) {
-        if (typeof c[ck] === 'string' && /^#[0-9a-fA-F]{6}$/.test(c[ck])) {
-          $(COLOR_MAP[ck]).value = c[ck];
-          chosen[ck] = true;
-        }
-      }
-      for (var bk in CHECK_MAP) {
-        if (typeof c[bk] === 'boolean') { $(CHECK_MAP[bk]).checked = c[bk]; chosen[bk] = true; }
-      }
-      if (typeof c.easing === 'string' && setSelect('easing', c.easing)) chosen.easing = true;
-      if (c.seamDir === 1 || c.seamDir === -1) { setSelect('seamDir', c.seamDir); chosen.seamDir = true; }
-    }
+    if (saved.c && typeof saved.c === 'object') chosen = fillControls(saved.c);
     if (saved.fps != null && setSelect('expFps', saved.fps)) chosen.fps = true;
     if (saved.size != null && setSelect('expSize', saved.size)) chosen.size = true;
   }
 
-  applyStored();
+  // The address is a link to the look on the stage. The history entry of the person's own
+  // look is marked as theirs, and on a reload their stored settings, at least as new as
+  // the address, come before it. A look from a link is never marked, so it stays the link's.
+  // An address that has changed since seenHash is one to read, not to write over.
+  var seenHash = location.hash;
+  function writeAddress() {
+    if (exporting || location.hash !== seenHash) return;
+    var text = Link.write(cfg, usual, root.getAttribute('data-view'));
+    var own = !!text && !ownChoices && canStore;
+    try {
+      if (location.hash.slice(1) !== text || !!(history.state && history.state.own) !== own)
+        history.replaceState(own ? { own: true } : null, '', text ? '#' + text : location.href.split('#')[0]);
+    } catch (e) {}  // a browser may refuse, or refuse for now; the look is stored all the same
+    seenHash = location.hash;
+  }
+
+  // Take the look from the address: a link's, or the person's own when it holds none. A text
+  // that is no link this page can read is left there, and changes nothing.
+  function readAddress() {
+    if (exporting) return;
+    flushStored();
+    seenHash = location.hash;
+    var link = Link.read(location.hash);
+    if (!link && location.hash.length > 1) return;
+    if (link && !(canStore && history.state && history.state.own)) {
+      if (!ownChoices) ownChoices = choicesNow();
+      showLook(link.c);
+    } else if (ownChoices) {
+      showLook(Object.assign({}, usual, ownChoices));
+      ownChoices = null;
+    }
+    setStageOnly(!!link && !!link.view);
+    writeAddress();
+  }
 
   bindRange('moveMs', 'moveMs', function (v) { return Math.round(v) + 'ms'; });
   bindRange('birthMs', 'birthMs', function (v) { return Math.round(v) + 'ms'; });
@@ -1024,8 +1208,11 @@ var Lap = (function () {
     var upOpt = dirEl.options[0], downOpt = dirEl.options[1];
     // cfg keeps the seam and direction asked for; the controls show what the range
     // allows of them (as Lap.seamOf and Lap.seamDirOf do), so widening it again restores them.
-    cfg.seamN = Math.round(parseFloat(seamEl.value));
-    cfg.seamDir = parseInt(dirEl.value, 10);
+    readers.push(function () {
+      cfg.seamN = Math.round(parseFloat(seamEl.value));
+      cfg.seamDir = parseInt(dirEl.value, 10);
+      apply('max');
+    });
     function change(mover) {
       if (mover === 'seam') { cfg.seamN = Math.round(parseFloat(seamEl.value)); choose('seamN'); }
       else if (mover === 'dir') { cfg.seamDir = parseInt(dirEl.value, 10); choose('seamDir'); }
@@ -1061,7 +1248,6 @@ var Lap = (function () {
     maxEl.addEventListener('input', function () { change('max'); });
     seamEl.addEventListener('input', function () { change('seam'); });
     dirEl.addEventListener('change', function () { change('dir'); goTo(Lap.firstStep(cfg)); });
-    apply('max');
   })();
   bindRange('stepPause', 'stepPause', function (v) { return Math.round(v) + 'ms'; });
   bindRange('turnPause', 'turnPause', function (v) { return Math.round(v) + 'ms'; });
@@ -1097,7 +1283,7 @@ var Lap = (function () {
     return 'rgb(' + rgb.join(',') + ')';
   }
   bindColor('lineColor', 'lineColor', function (v) {
-    document.documentElement.style.setProperty('--accent', accentOf(v));
+    root.style.setProperty('--accent', accentOf(v));
   });
   bindColor('dotColor', 'dotColor');
   bindColor('bgColor', 'bg', function (v) {
@@ -1119,7 +1305,12 @@ var Lap = (function () {
     $('elasticRows').style.display = (cfg.easing === 'elastic') ? '' : 'none';
   }
   $('easing').addEventListener('change', syncElasticRows);
-  syncElasticRows();
+  readers.push(syncElasticRows);
+
+  readControls();
+  usual = Object.assign({}, cfg);
+  applyStored();
+  readControls();
 
   var playBtn = $('playBtn');
   function setPlaying(on) {
@@ -1136,6 +1327,7 @@ var Lap = (function () {
       localStorage.removeItem(STORE_KEY);
       localStorage.removeItem(LEGACY_KEY);
     } catch (e) {}
+    try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) {}
     location.reload();
   });
   $('expFps').addEventListener('change', function () { choose('fps'); });
@@ -1155,8 +1347,20 @@ var Lap = (function () {
   $('presBtn').addEventListener('click', function () { setPresentation(true); });
   $('exitPres').addEventListener('click', function () { setPresentation(false); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') setPresentation(false);
+    if (e.key !== 'Escape') return;
+    if (root.hasAttribute('data-view')) {  // from a link's figure alone to the whole page
+      setStageOnly(false);
+      writeAddress();
+      $('presBtn').focus();
+    } else setPresentation(false);
   });
+
+  function setStageOnly(on) {
+    if (on === root.hasAttribute('data-view')) return;
+    if (on) { setPresentation(false); root.setAttribute('data-view', 'stage'); }
+    else root.removeAttribute('data-view');
+    fit();
+  }
 
   if ('ResizeObserver' in window) new ResizeObserver(fit).observe(stage);
   window.addEventListener('resize', fit);
@@ -1164,12 +1368,15 @@ var Lap = (function () {
   if (document.fonts) document.fonts.addEventListener('loadingdone', function () { stale = true; });
   cv.addEventListener('contextrestored', function () { W = 0; fit(); });
 
-  goTo(Lap.firstStep(cfg));
   // Someone who asks for less motion starts on the finished figure, and Play runs on from it.
-  if (window.matchMedia('(prefers-reduced-motion:reduce)').matches) {
-    goTo({ phase: 'hold', n: Lap.hiOf(cfg), dir: Lap.seamDirOf(cfg) });
-    setPlaying(false);
+  var lessMotion = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function begin() {
+    goTo(lessMotion ? { phase: 'hold', n: Lap.hiOf(cfg), dir: Lap.seamDirOf(cfg) } : Lap.firstStep(cfg));
   }
+  begin();
+  readAddress();
+  if (lessMotion) setPlaying(false);
+  window.addEventListener('hashchange', function () { readAddress(); });
   requestAnimationFrame(frame);
   fit();
 })();

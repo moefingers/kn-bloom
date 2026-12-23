@@ -1,14 +1,16 @@
 // build/check.mjs — prove every inline <script> in index.html parses,
-// and that the lap it works out is the right one.
+// that the lap it works out is the right one, and that links keep their
+// look.
 //
-// The app is two classic (non-module) scripts inside one HTML file: the
-// lap, and the page around it. No compiler stands in front of them, so a
-// typo would ship as a blank stage. This is the pre-commit and CI gate: a
-// syntax error or a wrong lap fails the commit.
+// The app is a few classic (non-module) scripts inside one HTML file: the
+// lap, the links, and the page around them. No compiler stands in front of
+// them, so a typo would ship as a blank stage. This is the pre-commit and
+// CI gate: a syntax error, a wrong lap or a broken link fails the commit.
 //
 // What this proves: the JavaScript parses, a module script as a module;
-// and <script id="lap"> puts every point where lap-reference.mjs does
-// (lap-test.mjs). What it does not prove: that the page around it runs. A
+// <script id="lap"> puts every point where lap-reference.mjs does
+// (lap-test.mjs); and <script id="link"> reads and writes looks as text
+// (link-test.mjs). What it does not prove: that the page around them runs. A
 // misspelt name or a missing element id passes here; `pnpm smoke` runs
 // the built page, and how it looks is settled in a browser (README,
 // "Verification").
@@ -22,6 +24,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
 import { testLap } from './lap-test.mjs';
+import { testLink } from './link-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = resolve(ROOT, 'index.html');
@@ -56,7 +59,7 @@ function inlineScripts(html) {
     .filter((m) => !/\bsrc=/i.test(m[1]))
     .map((m) => ({
       module: /type\s*=\s*["']?module/i.test(m[1]),
-      lap: /\bid\s*=\s*["']?lap\b/i.test(m[1]),
+      id: m[1].match(/\bid\s*=\s*["']?([\w-]+)/i)?.[1],
       body: m[2],
       line: lineOf(html, m.index + m[0].indexOf('>') + 1),
     }));
@@ -85,7 +88,8 @@ function moduleError(body, lineOffset) {
   return (run.stderr || String(run.error ?? 'the module check did not finish')).trim().replaceAll('[stdin]', 'index.html');
 }
 
-const scripts = inlineScripts(readSource());
+const html = readSource();
+const scripts = inlineScripts(html);
 if (scripts.length === 0) {
   console.error('[check] FAILED: index.html has no inline <script>; nothing to check (did the app move?)');
   process.exit(1);
@@ -105,14 +109,18 @@ if (failed) {
   process.exit(1);
 }
 
-const lap = scripts.find((s) => s.lap);
-if (!lap) {
-  console.error('[check] FAILED: index.html has no <script id="lap">, the lap that build/lap-test.mjs tests; give its script that id back');
-  process.exit(1);
+const proved = [`${scripts.length} inline script(s) parse`];
+for (const [id, test] of [['lap', testLap], ['link', testLink]]) {
+  const script = scripts.find((s) => s.id === id);
+  if (!script) {
+    console.error(`[check] FAILED: index.html has no <script id="${id}">, which build/${id}-test.mjs tests; give its script that id back`);
+    process.exit(1);
+  }
+  const { error, summary } = test(script.body, script.line - 1, html);
+  if (error) {
+    console.error(`[check] FAILED: ${error}`);
+    process.exit(1);
+  }
+  proved.push(summary);
 }
-const { error, summary } = testLap(lap.body, lap.line - 1);
-if (error) {
-  console.error(`[check] FAILED: ${error}`);
-  process.exit(1);
-}
-console.log(`[check] ok — ${scripts.length} inline script(s) parse; ${summary}${STAGED ? ' (staged index.html)' : ''}`);
+console.log(`[check] ok — ${proved.join('; ')}${STAGED ? ' (staged index.html)' : ''}`);
