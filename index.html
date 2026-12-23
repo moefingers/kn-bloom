@@ -269,33 +269,21 @@
 <div id="presHint">Press Esc or tap Exit to leave</div>
 <p id="expSaid" role="status"></p>
 
-<script>
-(function () {
+<script id="lap">
+/* The lap: which picture belongs to which moment. Everything here is a function of its
+   arguments: c is the settings (cfg in the script below), times are in milliseconds.
+   Nothing reads a clock, touches the page or keeps anything between calls, so any
+   moment can be worked out by itself. `pnpm check` holds it to build/lap-reference.mjs.
+
+   A lap is a row of steps, each { phase, n, dir }:
+     hold      n points standing evenly
+     spawn     point n + 1 appears on top of point n
+     move      n + 1 points glide to their even places
+     moveback  n points glide until the last lies on the one before it
+     despawn   that last point goes
+   dir is the direction of travel, 1 up and -1 down. */
+var Lap = (function () {
   'use strict';
-
-  var cfg = {
-    minN: 1, maxN: 7, seamN: 1, seamDir: 1, loop: false, reverse: true,
-    moveMs: 650, birthMs: 175,
-    stepPause: 0, turnPause: 600, fadeMs: 300, easing: 'elastic',
-    elasticAmp: 1, elasticDecay: 10,
-    lineW: 1.25, lineGlow: 14, lineAlpha: 0.75, lineColor: '#6ee7ff',
-    dotSize: 4.5, dotGlow: 10, dotColor: '#ffffff',
-    multiOn: true, baseHue: 0, blendLines: true,
-    bg: '#05070c', ringAlpha: 0.10,
-    showCount: false, highlightNew: false
-  };
-
-  var stage = document.getElementById('stage');
-  var cv = document.getElementById('cv');
-  var ctx = cv.getContext('2d');
-
-  var playing = true;
-  var exporting = false;
-  var cancelExport = false;
-  var lastReal = null;
-  var W = 0, H = 0;
-  var stale = true;  // the stage no longer shows the current state: draw it
-  var mono = getComputedStyle(document.documentElement).getPropertyValue('--mono');
 
   function targets(c) { var a = []; for (var k = 0; k < c; k++) a.push(k * 360 / c); return a; }
   function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
@@ -344,114 +332,177 @@
     return c.seamDir < 0 ? -1 : 1;
   }
 
-  // The cut point of the loop: back at the seam count, about to head off in the
-  // seam direction again -- either still travelling that way, or turning at an end.
-  function atSeam(s, c) {
-    if (s.n !== seamOf(c)) return false;
-    return s.dir === seamDirOf(c) || s.n <= loOf(c) || s.n >= hiOf(c);
-  }
-
   function beats(c) {
     var b = Math.max(50, c.birthMs || 175);
     return { spawn: b, settle: Math.round(b * 0.55), move: Math.max(50, c.moveMs || 350) };
   }
 
-  function resetState(s, c) {
-    var seam = seamOf(c);
-    s.n = seam; s.angles = targets(seam); s.dir = seamDirOf(c);
-    s.phase = 'hold'; s.phaseStart = s.vt;
-    s.from = null; s.to = null; s.spawnScale = null;
-  }
+  // The lap is cut at the seam: it starts there, about to leave in the seam's direction.
+  function firstStep(c) { return { phase: 'hold', n: seamOf(c), dir: seamDirOf(c) }; }
 
-  function freshState(c) {
-    var s = { vt: 0, phase: 'hold', phaseStart: 0, n: 2, angles: targets(2),
-              from: null, to: null, dir: 1, spawnScale: null, onCycle: null };
-    resetState(s, c);
-    return s;
-  }
-  var st = freshState(cfg);
-
-  function beginSpawn(s) {
-    s.angles = targets(s.n);
-    s.angles.push(s.angles[s.angles.length - 1]);
-    s.phase = 'spawn';
-  }
-
-  function beginRewind(s) {
-    s.from = targets(s.n);
-    var t = targets(s.n - 1);
-    t.push(t[s.n - 2]);
-    s.to = t;
-    s.angles = s.from.slice();
-    s.phase = 'moveback';
-  }
-
-  // The next phase starts when this one was due to end, not at the frame that found
-  // it over, so a lap lasts what its settings add up to at any frame rate. A frame
-  // rate leaves at most two frames over; a duration cut mid-phase leaves more, dropped.
-  function carry(s, d, dt) { s.phaseStart = Math.max(s.phaseStart + d, s.vt - 2 * dt); }
-
-  function advance(s, dt, c) {
-    s.vt += dt;
-    s.spawnScale = null;
+  function lengthOf(c, step) {
+    if (step.phase === 'hold') return step.n === hiOf(c) || step.n === loOf(c) ? c.turnPause : c.stepPause;
     var B = beats(c);
+    return step.phase === 'spawn' || step.phase === 'despawn' ? B.spawn + B.settle : B.move;
+  }
 
-    if (s.phase === 'hold') {
-      var lo = loOf(c), hi = hiOf(c), seam = seamOf(c);
-      var atTop = s.n >= hi, atBottom = s.n <= lo;
-      var atEnd = (s.dir === 1) ? atTop : atBottom;
-      var d = (s.n === hi || s.n === lo) ? c.turnPause : c.stepPause;
-      if (s.vt - s.phaseStart >= d) {
-        carry(s, d, dt);
-        if (!atEnd) {
-          if (s.dir === 1) beginSpawn(s); else beginRewind(s);
-        } else if (c.reverse && !(atTop && atBottom)) {
-          s.dir = -s.dir;
-          if (s.dir === 1) beginSpawn(s); else beginRewind(s);
-        } else if (c.loop && s.n !== seam) {
-          var due = s.phaseStart;
-          resetState(s, c); s.phaseStart = due;
-          if (s.onCycle) s.onCycle();
-        } else if (s.n > hi) beginRewind(s);  // the range moved away: step back to it
-        else if (s.n < lo) beginSpawn(s);
-        else if (s.onCycle) s.onCycle();
-      }
+  // What follows a step. A hold with nowhere to go is followed by itself.
+  function nextStep(c, step) {
+    var n = step.n, dir = step.dir, lo = loOf(c), hi = hiOf(c);
+    if (step.phase === 'spawn') return { phase: 'move', n: n, dir: dir };
+    if (step.phase === 'move') return { phase: 'hold', n: n + 1, dir: dir };
+    if (step.phase === 'moveback') return { phase: 'despawn', n: n, dir: dir };
+    if (step.phase === 'despawn') return { phase: 'hold', n: n - 1, dir: dir };
+    var up = dir === 1;
+    if (up ? n >= hi : n <= lo) {
+      if (c.reverse && !(n >= hi && n <= lo)) { up = !up; dir = -dir; }
+      else if (c.loop && n !== seamOf(c)) return firstStep(c);
+      else if (n > hi) up = false;  // the range moved away: step back to it
+      else if (n < lo) up = true;
+      else return step;
     }
-    if (s.phase === 'spawn') {
-      var t = Math.min(1, (s.vt - s.phaseStart) / B.spawn);
-      s.spawnScale = easeOutBack(t);
-      if (s.vt - s.phaseStart >= B.spawn + B.settle) {
-        s.from = s.angles.slice();
-        s.to = targets(s.n + 1);
-        s.phase = 'move'; carry(s, B.spawn + B.settle, dt);
-      }
+    return { phase: up ? 'spawn' : 'moveback', n: n, dir: dir };
+  }
+
+  // Whether the lap ends between two steps: back at the seam about to leave in its
+  // direction again (or turning there, at an end), or held where nothing follows but
+  // the snap back.
+  function endsLap(c, step, next) {
+    if (next.phase !== 'hold') return false;
+    if (step.phase === 'hold') return true;
+    return next.n === seamOf(c) && (next.dir === seamDirOf(c) || next.n <= loOf(c) || next.n >= hiOf(c));
+  }
+
+  // One lap from the seam: { ms, loops, steps }, each step with its start t and its length ms.
+  function lapOf(c) {
+    var steps = [], t = 0, step = firstStep(c), next = step;
+    do {
+      step = next;
+      steps.push({ phase: step.phase, n: step.n, dir: step.dir, t: t, ms: lengthOf(c, step) });
+      t += steps[steps.length - 1].ms;
+      next = nextStep(c, step);
+    } while (!endsLap(c, step, next));
+    return { ms: t, loops: next !== step, steps: steps };
+  }
+
+  // The newest point's opacity (and its chords'), at ms into a step. The fade overlaps
+  // the glide: it runs from the birth on, and before the death.
+  function fadeIn(c, step, at) {
+    var B = beats(c), beat = B.spawn + B.settle, fw = Math.min(c.fadeMs, beat + B.move), x;
+    if (step.phase === 'hold' || !(fw > 0)) return 1;
+    if (step.phase === 'spawn') x = at;
+    else if (step.phase === 'move') x = beat + at;
+    else if (step.phase === 'moveback') x = (B.move - at) + B.spawn + B.settle;
+    else x = beat - at;
+    return easeInOutCubic(Math.min(1, Math.max(0, x / fw)));
+  }
+
+  // The picture at ms into a step: the angle of every point (degrees, clockwise from the
+  // top), which of them is newest (-1 when they all stand) and how visible, how far it
+  // has grown (null outside its birth and death), and the direction of travel.
+  function momentIn(c, step, at) {
+    var n = step.n, B = beats(c), angles, from, to, e;
+    var m = { phase: step.phase, dir: step.dir, angles: null, newest: -1, fade: fadeIn(c, step, at), spawnScale: null };
+    if (step.phase === 'hold') { m.angles = targets(n); return m; }
+    if (step.phase === 'spawn' || step.phase === 'despawn') {
+      var t = Math.min(1, at / B.spawn), born = step.phase === 'spawn';
+      angles = targets(born ? n : n - 1);
+      angles.push(angles[angles.length - 1]);
+      m.spawnScale = easeOutBack(born ? t : 1 - t);
+    } else {
+      if (step.phase === 'move') { from = targets(n); from.push(from[n - 1]); to = targets(n + 1); }
+      else { from = targets(n); to = targets(n - 1); to.push(to[n - 2]); }
+      e = (EASINGS[c.easing] || easeInOutCubic)(Math.min(1, at / B.move), c);
+      angles = from.map(function (a, i) { return a + (to[i] - a) * e; });
     }
-    if (s.phase === 'move' || s.phase === 'moveback') {
-      var t2 = Math.min(1, (s.vt - s.phaseStart) / B.move);
-      var e = (EASINGS[c.easing] || easeInOutCubic)(t2, c);
-      for (var i = 0; i < s.angles.length; i++) s.angles[i] = s.from[i] + (s.to[i] - s.from[i]) * e;
-      if (t2 >= 1) {
-        carry(s, B.move, dt);
-        if (s.phase === 'move') {
-          s.n += 1; s.angles = targets(s.n);
-          s.phase = 'hold';
-          if (atSeam(s, c) && s.onCycle) s.onCycle();
-        } else {
-          s.angles = s.to.slice();
-          s.phase = 'despawn';
-        }
-      }
+    m.angles = angles;
+    m.newest = angles.length - 1;
+    return m;
+  }
+
+  // The picture at t into the lap. At the instant a formation is reached, it is that
+  // formation. Past the end a lap that loops starts over, and one that stops stays.
+  function momentAt(c, lap, t) {
+    if (t >= lap.ms && lap.loops) t %= lap.ms;
+    var s = lap.steps, i = 0;
+    while (i < s.length - 1 && !(t < s[i].t + s[i].ms || (s[i].phase === 'hold' && t === s[i].t))) i++;
+    return momentIn(c, s[i], t - s[i].t);
+  }
+
+  // Where a running animation is at now, dt after it was at place { step, start }. It
+  // goes by steps and not by time into the lap, so a setting can change on the way: the
+  // step under way keeps its start, and takes its length and what follows from the new
+  // settings. Every formation reached is shown for a frame, however short its hold.
+  // The next step starts when this one was due to end, not at the frame that found it
+  // over, so a lap lasts what its settings add up to at any frame rate. A frame rate
+  // leaves at most two frames over; a duration cut mid-step leaves more, dropped.
+  function placeAfter(c, place, now, dt) {
+    var step = place.step, start = place.start, ended = false, ms = lengthOf(c, step), next;
+    while (now - start >= ms) {
+      start = Math.max(start + ms, now - 2 * dt);
+      next = nextStep(c, step);
+      ended = ended || endsLap(c, step, next);
+      step = next;
+      if (step.phase === 'hold') break;
+      ms = lengthOf(c, step);
     }
-    if (s.phase === 'despawn') {
-      var t3 = Math.min(1, (s.vt - s.phaseStart) / B.spawn);
-      s.spawnScale = easeOutBack(1 - t3);
-      if (s.vt - s.phaseStart >= B.spawn + B.settle) {
-        s.angles.pop();
-        s.n -= 1;
-        s.phase = 'hold'; carry(s, B.spawn + B.settle, dt);
-        if (atSeam(s, c) && s.onCycle) s.onCycle();
-      }
+    return { step: step, start: start, ended: ended };
+  }
+
+  // The frames of one lap, frameMs apart, as { step, at }; null when there are more than max.
+  function framesOf(c, frameMs, max) {
+    var place = { step: firstStep(c), start: 0, ended: false }, now = 0, frames = [];
+    while (!place.ended) {
+      if (frames.length >= max) return null;
+      now += frameMs;
+      place = placeAfter(c, place, now, frameMs);
+      frames.push({ step: place.step, at: now - place.start });
     }
+    return frames;
+  }
+
+  return {
+    of: lapOf, at: momentAt, momentIn: momentIn, fadeIn: fadeIn,
+    firstStep: firstStep, placeAfter: placeAfter, framesOf: framesOf,
+    hiOf: hiOf, seamOf: seamOf, seamDirOf: seamDirOf
+  };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var cfg = {
+    minN: 1, maxN: 7, seamN: 1, seamDir: 1, loop: false, reverse: true,
+    moveMs: 650, birthMs: 175,
+    stepPause: 0, turnPause: 600, fadeMs: 300, easing: 'elastic',
+    elasticAmp: 1, elasticDecay: 10,
+    lineW: 1.25, lineGlow: 14, lineAlpha: 0.75, lineColor: '#6ee7ff',
+    dotSize: 4.5, dotGlow: 10, dotColor: '#ffffff',
+    multiOn: true, baseHue: 0, blendLines: true,
+    bg: '#05070c', ringAlpha: 0.10,
+    showCount: false, highlightNew: false
+  };
+
+  var stage = document.getElementById('stage');
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+
+  var playing = true;
+  var exporting = false;
+  var cancelExport = false;
+  var lastReal = null;
+  var W = 0, H = 0;
+  var stale = true;  // the stage no longer shows the current state: draw it
+  var mono = getComputedStyle(document.documentElement).getPropertyValue('--mono');
+
+  // Where the animation is: the step under way, when it started, and the clock it goes by.
+  // shown is the picture drawn last.
+  var clock = 0, place, shown;
+  function goTo(step) {
+    place = { step: step, start: clock };
+    shown = Lap.momentIn(cfg, step, 0);
   }
 
   function hexAlpha(hex, a) {
@@ -526,20 +577,8 @@
     }
 
     var last = pts.length - 1;
-    var transient = s.phase !== 'hold';
-    var fade = 1;
-    var B = beats(c);
-    var fw = Math.min(c.fadeMs, B.spawn + B.settle + B.move);
-    if (fw > 0) {
-      var lifeEl = s.vt - s.phaseStart;
-      var sinceBirth = -1, untilDeath = -1;
-      if (s.phase === 'spawn') sinceBirth = lifeEl;
-      else if (s.phase === 'move') sinceBirth = B.spawn + B.settle + lifeEl;
-      else if (s.phase === 'moveback') untilDeath = (B.move - lifeEl) + B.spawn + B.settle;
-      else if (s.phase === 'despawn') untilDeath = (B.spawn + B.settle) - lifeEl;
-      if (sinceBirth >= 0) fade = easeInOutCubic(Math.min(1, Math.max(0, sinceBirth / fw)));
-      else if (untilDeath >= 0) fade = easeInOutCubic(Math.min(1, Math.max(0, untilDeath / fw)));
-    }
+    var transient = s.newest >= 0;
+    var fade = s.fade;
 
     if (pts.length > 1) {
       if (c.multiOn && c.blendLines) {
@@ -642,7 +681,12 @@
     }
   }
 
-  function render() { draw(ctx, W, H, st, cfg, false); stale = false; }
+  // A setting changed while paused leaves the points where they stand; the fade follows it.
+  function render() {
+    shown.fade = Lap.fadeIn(cfg, place.step, clock - place.start);
+    draw(ctx, W, H, shown, cfg, false);
+    stale = false;
+  }
 
   // Sizing the canvas empties it, so a new size is drawn at once.
   function fit() {
@@ -664,10 +708,14 @@
     var dt = Math.min(100, now - lastReal);
     lastReal = now;
     if (playing && !exporting) {
-      // A hold is a still picture, until a snap back gives it other points.
-      var held = st.phase === 'hold' ? st.angles : null;
-      advance(st, dt, cfg);
-      if (st.phase !== 'hold' || st.angles !== held) stale = true;
+      clock += dt;
+      var before = place.step;
+      place = Lap.placeAfter(cfg, place, clock, dt);
+      // A hold is a still picture until its step gives way to another.
+      if (place.step.phase !== 'hold' || place.step !== before) {
+        shown = Lap.momentIn(cfg, place.step, clock - place.start);
+        stale = true;
+      }
     }
     if (stale) render();
   }
@@ -726,16 +774,6 @@
   }
 
   var FRAME_CAP = 9000;
-
-  function countCycleFrames(c, frameMs) {
-    var sim = freshState(c), done = false, total = 0;
-    sim.onCycle = function () { done = true; };
-    while (!done && total < FRAME_CAP) {
-      advance(sim, frameMs, c);
-      total++;
-    }
-    return done ? total : -1;
-  }
 
   var expBtn = document.getElementById('expBtn');
   var expProg = document.getElementById('expProg');
@@ -799,29 +837,25 @@
     var scale = size / side;
     eg.setTransform(scale, 0, 0, scale, 0, 0);
 
-    draw(eg, side, side, freshState(c), c, true);
+    draw(eg, side, side, Lap.at(c, Lap.of(c), 0), c, true);
     var probe = await toBlobAsync(ec, 'image/webp', 0.92);
     if (!probe || probe.type !== 'image/webp') {
       setStatus('This browser cannot encode WebP frames. Use a Chromium browser such as Chrome or Edge.');
       return;
     }
 
-    var totalFrames = countCycleFrames(c, frameMs);
-    if (totalFrames < 0) {
+    var lapFrames = Lap.framesOf(c, frameMs, FRAME_CAP);
+    if (!lapFrames) {
       setStatus('One cycle exceeds ' + FRAME_CAP + ' frames at ' + fps + ' fps. Lower the fps or shorten the durations and pauses.');
       return;
     }
 
-    var es = freshState(c);
-    var done = false;
-    es.onCycle = function () { done = true; };
-
+    var totalFrames = lapFrames.length;
     var frames = [], durs = [], hasAlpha = false;
     var acc = 0, i = 0, failed = false;
 
-    while (!done && !cancelExport) {
-      advance(es, frameMs, c);
-      draw(eg, side, side, es, c, true);
+    while (i < totalFrames && !cancelExport) {
+      draw(eg, side, side, Lap.momentIn(c, lapFrames[i].step, lapFrames[i].at), c, true);
       var bl = await toBlobAsync(ec, 'image/webp', 0.92);
       if (!bl) { failed = true; break; }
       var fr = extractWebPFrame(await bl.arrayBuffer());
@@ -839,7 +873,6 @@
         setProgress(Math.round(100 * i / totalFrames));
         setStatus('Rendering frame ' + i + ' of ' + totalFrames + ' (' + fps + ' fps, ' + size + ' px)', true);
       }
-      if (i > FRAME_CAP) break;
     }
 
     if (cancelExport) {
@@ -990,7 +1023,7 @@
     var minOut = $('minNVal'), maxOut = $('maxNVal'), seamOut = $('seamNVal');
     var upOpt = dirEl.options[0], downOpt = dirEl.options[1];
     // cfg keeps the seam and direction asked for; the controls show what the range
-    // allows of them (as seamOf and seamDirOf do), so widening it again restores them.
+    // allows of them (as Lap.seamOf and Lap.seamDirOf do), so widening it again restores them.
     cfg.seamN = Math.round(parseFloat(seamEl.value));
     cfg.seamDir = parseInt(dirEl.value, 10);
     function change(mover) {
@@ -1008,7 +1041,7 @@
       }
       cfg.minN = lo; cfg.maxN = hi;
 
-      var seam = seamOf(cfg);
+      var seam = Lap.seamOf(cfg);
       seamEl.min = String(lo);
       seamEl.max = String(hi);
       seamEl.value = String(seam);
@@ -1017,7 +1050,7 @@
       var open = lo < hi;
       downOpt.disabled = open && seam <= lo;
       upOpt.disabled = open && seam >= hi;
-      var dir = open ? seamDirOf(cfg) : cfg.seamDir;
+      var dir = open ? Lap.seamDirOf(cfg) : cfg.seamDir;
       dirEl.value = String(dir);
 
       minOut.textContent = String(lo);
@@ -1027,7 +1060,7 @@
     minEl.addEventListener('input', function () { change('min'); });
     maxEl.addEventListener('input', function () { change('max'); });
     seamEl.addEventListener('input', function () { change('seam'); });
-    dirEl.addEventListener('change', function () { change('dir'); resetState(st, cfg); });
+    dirEl.addEventListener('change', function () { change('dir'); goTo(Lap.firstStep(cfg)); });
     apply('max');
   })();
   bindRange('stepPause', 'stepPause', function (v) { return Math.round(v) + 'ms'; });
@@ -1095,7 +1128,7 @@
   }
   playBtn.addEventListener('click', function () { setPlaying(!playing); });
   $('presPlay').addEventListener('click', function () { setPlaying(!playing); });
-  $('resetBtn').addEventListener('click', function () { resetState(st, cfg); stale = true; });
+  $('resetBtn').addEventListener('click', function () { goTo(Lap.firstStep(cfg)); stale = true; });
   $('defaultsBtn').addEventListener('click', function () {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -1131,11 +1164,10 @@
   if (document.fonts) document.fonts.addEventListener('loadingdone', function () { stale = true; });
   cv.addEventListener('contextrestored', function () { W = 0; fit(); });
 
-  resetState(st, cfg);
+  goTo(Lap.firstStep(cfg));
   // Someone who asks for less motion starts on the finished figure, and Play runs on from it.
   if (window.matchMedia('(prefers-reduced-motion:reduce)').matches) {
-    st.n = hiOf(cfg);
-    st.angles = targets(st.n);
+    goTo({ phase: 'hold', n: Lap.hiOf(cfg), dir: Lap.seamDirOf(cfg) });
     setPlaying(false);
   }
   requestAnimationFrame(frame);

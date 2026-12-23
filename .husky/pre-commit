@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 
-# Pre-commit: prove that the staged index.html's script parses (the check
-# behind `pnpm check`). A commit of docs or images alone skips it, by the list
+# Pre-commit: run `pnpm check` on the staged index.html (its scripts parse, and
+# its lap is right). A commit of docs or images alone skips it, by the list
 # in .husky/lib/non-code-paths.sh. Any doubt runs it.
 
 paths_lib="$(dirname "$0")/lib/non-code-paths.sh"

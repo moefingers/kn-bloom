@@ -9,12 +9,13 @@ A small Node build embeds its fonts into `dist/index.html`, which GitHub Pages s
 - It must work opened from disk (`file://`), and the built page makes no network request.
 - A push to `shepherd` deploys the public site. Work on a branch, open a pull request, and merge once its `check` is green.
 - Commit messages are Conventional Commits with no trailing period; the commit-msg hook checks.
+- How the points move lives twice: in `<script id="lap">` of `index.html`, and in `build/lap-reference.mjs`, which `pnpm check` holds it to. Change both, each written on its own.
 - After changing the page, look at it in a browser, in a wide window and in a narrow one (under 760 px).
 - Docs and comments say what is true now. CHANGELOG.md keeps the history: add a line under `[Unreleased]`.
 
 ## Commands
 - `pnpm dev`: serve the source page at http://127.0.0.1:5173/
-- `pnpm check`: every inline script parses
+- `pnpm check`: every inline script parses, and the lap matches its reference
 - `pnpm build`: write `dist/index.html`
 - `pnpm smoke`: run the built page in headless Chrome
 
