@@ -510,10 +510,13 @@
           for (var b = a + 1; b < pts.length; b++) {
             g.globalAlpha = c.lineAlpha * ((transient && b === last) ? fade : 1);
             var grad = g.createLinearGradient(pts[a][0], pts[a][1], pts[b][0], pts[b][1]);
+            // The middle stop keeps the blend on the hue wheel: two opposite hues alone meet in grey.
+            var mid = hslColor(midHue(pointHue(a, c), pointHue(b, c)));
             grad.addColorStop(0, pointColor(a, c));
+            grad.addColorStop(0.5, mid);
             grad.addColorStop(1, pointColor(b, c));
             g.strokeStyle = grad;
-            if (c.lineGlow > 0) g.shadowColor = hslColor(midHue(pointHue(a, c), pointHue(b, c)));
+            if (c.lineGlow > 0) g.shadowColor = mid;
             g.beginPath();
             g.moveTo(pts[a][0], pts[a][1]);
             g.lineTo(pts[b][0], pts[b][1]);
