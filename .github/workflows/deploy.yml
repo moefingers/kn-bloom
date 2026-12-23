@@ -6,40 +6,44 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# One deploy at a time. A running one finishes, so the site is never left
+# with half a deploy; of those waiting, only the newest runs.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      # pnpm version comes from package.json `packageManager`. Installs
-      # Node 24 and runs `pnpm install --frozen-lockfile` in the same step.
-      # Pinned exactly: `require-lockfile` landed in v2.1.0 and the floating
-      # `v2` tag still points at v2.0.2, which ignores it. Move back to `v2`
-      # once upstream advances the tag.
-      - uses: pnpm/setup@v2.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          runtime: node@24
+          persist-credentials: false
+      # Installs the pnpm that package.json's `packageManager` names, then
+      # Node, then the dependencies, exactly as pnpm-lock.yaml has them.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@26
           cache: true
           require-lockfile: true
       - run: pnpm check
       - run: pnpm build
-      - uses: actions/upload-pages-artifact@v5
+      - run: pnpm smoke
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
