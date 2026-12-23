@@ -89,11 +89,11 @@
 
   #exitPres{
     position:fixed; top:14px; right:16px; z-index:60; display:none;
-    opacity:.25; transition:opacity .2s ease;
+    opacity:.55; transition:opacity .2s ease;  /* the label keeps 3:1 over any stage color */
   }
   #exitPres:hover,#exitPres:focus-visible{opacity:1}
   #presHint{
-    position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:60;
+    position:fixed; left:16px; bottom:14px; z-index:60;  /* in the corner, clear of the figure's lowest point */
     display:none; font-size:12.5px; color:var(--muted);
     background:rgba(0,0,0,.35); padding:6px 12px; border-radius:999px;
     transition:opacity .6s ease;
@@ -254,7 +254,7 @@
 </div>
 
 <button class="btn" id="exitPres" aria-label="Exit presentation">&#10005; Exit</button>
-<div id="presHint">Esc to exit</div>
+<div id="presHint">Press Esc or tap Exit to leave</div>
 <p id="expSaid" role="status"></p>
 
 <script>
