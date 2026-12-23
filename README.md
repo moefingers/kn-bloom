@@ -54,7 +54,7 @@ pnpm dev       # http://127.0.0.1:5173/ — or just open index.html
 3. merges the two Space Grotesk weight blocks, which point at the same variable font file, into one `font-weight: 400 500` block so the file is embedded once,
 4. embeds every woff2 as a `data:` URI and replaces the `<link>` with an inline `<style>`, with the fonts' licence in a comment above it,
 5. drops the `preconnect` hints, and
-6. **refuses to write** if no font was embedded, if a font address is left over, or if any tag's `href`, `src`, `srcset`, `poster` or `data` (links to click aside), any `url()` or any `@import` still points at another host.
+6. **refuses to write** if no font was embedded, if a font address is left over, or if any tag's `href`, `src`, `srcset`, `poster` or `data` (links to click and the page's canonical address aside), any `url()` or any `@import` still points at another host.
 
 The favicon is already a `data:` URI in the source.
 
