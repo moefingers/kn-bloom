@@ -83,7 +83,7 @@
   .note{margin:10px 0 0; font-size:12px; color:var(--muted)}
 
   .bar{height:6px; border-radius:999px; background:var(--hair); overflow:hidden; margin:12px 0 8px}
-  .bar i{display:block; height:100%; width:0; background:var(--accent)}
+  .bar i{display:block; height:100%; width:var(--done,0); background:var(--accent)}
 
   body.exporting .panel .group:not(.export-group){opacity:.4; pointer-events:none}
 
@@ -98,9 +98,11 @@
     background:rgba(0,0,0,.35); padding:6px 12px; border-radius:999px;
     transition:opacity .6s ease;
   }
+  #presHint.gone{opacity:0}
+  #expSaid{position:fixed; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
   body.presentation .chrome{display:none}
   body.presentation aside.panel{display:none}
-  body.presentation #exitPres{display:block}
+  body.presentation #exitPres,body.presentation #presHint{display:block}
 
   @media (max-width:760px){
     :root{--stage-h:min(100vw,68vh)}
@@ -137,7 +139,7 @@
 
 <div class="app">
   <div class="stage" id="stage">
-    <canvas id="cv" aria-label="Animated points on a circle connected by chords"></canvas>
+    <canvas id="cv" role="img" aria-label="Animated points on a circle connected by chords"></canvas>
   </div>
 
   <!-- autocomplete="off": Firefox otherwise refills controls on a reload, over Defaults and the stored settings. -->
@@ -234,7 +236,7 @@
         <button class="btn accent" id="expBtn">Export WebP loop</button>
       </div>
       <div id="expProg" hidden>
-        <div class="bar"><i id="expFill"></i></div>
+        <div class="bar" id="expBar" role="progressbar" aria-label="Export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <div class="btnrow">
           <button class="btn" id="expCancel">Cancel</button>
         </div>
@@ -253,6 +255,7 @@
 
 <button class="btn" id="exitPres" aria-label="Exit presentation">&#10005; Exit</button>
 <div id="presHint">Esc to exit</div>
+<p id="expSaid" role="status"></p>
 
 <script>
 (function () {
@@ -585,7 +588,8 @@
       g.textAlign = 'left';
       g.textBaseline = 'bottom';
       var m = s.angles.length;
-      g.fillText(m + ' points / ' + Math.round(m * (m - 1) / 2) + ' lines', 16, h - 14);
+      var lines = Math.round(m * (m - 1) / 2);
+      g.fillText(m + (m === 1 ? ' point / ' : ' points / ') + lines + (lines === 1 ? ' line' : ' lines'), 16, h - 14);
       g.restore();
     }
   }
@@ -687,10 +691,24 @@
 
   var expBtn = document.getElementById('expBtn');
   var expProg = document.getElementById('expProg');
-  var expFill = document.getElementById('expFill');
+  var expBar = document.getElementById('expBar');
   var expStatus = document.getElementById('expStatus');
+  var expSaid = document.getElementById('expSaid');
+  var saidAt = -Infinity;
 
-  function setStatus(t) { expStatus.textContent = t; }
+  // The visible line changes many times a second. Its copy for screen readers takes
+  // every result, but a step of the progress only once in ten seconds.
+  function setStatus(t, step) {
+    expStatus.textContent = t;
+    var now = performance.now();
+    if (step && now - saidAt < 10000) return;
+    saidAt = now;
+    expSaid.textContent = t;
+  }
+  function setProgress(pct) {
+    expBar.style.setProperty('--done', pct + '%');
+    expBar.setAttribute('aria-valuenow', pct);
+  }
 
   // One export at a time: taken before the first wait, given back however it ends.
   async function doExport() {
@@ -700,7 +718,8 @@
     document.body.classList.add('exporting');
     expBtn.disabled = true;
     expProg.hidden = false;
-    expFill.style.width = '0%';
+    setProgress(0);
+    saidAt = -Infinity;
     try {
       await renderExport();
     } catch (e) {
@@ -760,8 +779,8 @@
 
       i++;
       if (i % 4 === 0 || i === totalFrames) {
-        expFill.style.width = Math.round(100 * i / totalFrames) + '%';
-        setStatus('Rendering frame ' + i + ' of ' + totalFrames + ' (' + fps + ' fps, ' + size + ' px)');
+        setProgress(Math.round(100 * i / totalFrames));
+        setStatus('Rendering frame ' + i + ' of ' + totalFrames + ' (' + fps + ' fps, ' + size + ' px)', true);
       }
       if (i > FRAME_CAP) break;
     }
@@ -1001,17 +1020,14 @@
 
   var hintTimer = null;
   function setPresentation(on) {
+    if (on === document.body.classList.contains('presentation')) return;
     document.body.classList.toggle('presentation', on);
     var hint = $('presHint');
-    if (on) {
-      hint.style.display = 'block';
-      hint.style.opacity = '1';
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(function () { hint.style.opacity = '0'; }, 2600);
-    } else {
-      hint.style.display = 'none';
-    }
+    hint.classList.remove('gone');
+    clearTimeout(hintTimer);
+    if (on) hintTimer = setTimeout(function () { hint.classList.add('gone'); }, 2600);
     fit();
+    if (!on) $('presBtn').focus();
   }
   $('presBtn').addEventListener('click', function () { setPresentation(true); });
   $('exitPres').addEventListener('click', function () { setPresentation(false); });
