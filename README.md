@@ -39,19 +39,19 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 The address bar is a link to the look on the stage. Copy it, and whoever opens it sees the same figure:
 
 ```
-https://kn-bloom.recanon.com/#v1&maxN=12&easing=linear
+https://kn-bloom.recanon.com/?maxN=12&easing=linear
 ```
 
-- `v1` is the format. After it come only the settings that differ from the format's own defaults, by the names of the controls' `id`s (`bg` for the background): numbers as the sliders have them, opacities in percent, colours as `ff8a3d`, switches as `1` or `0`, `seamDir` as `up` or `down`. The usual look has no text at all. The export's frame rate and size are not part of a look.
-- What a link holds is checked against the controls. A number out of range is brought into it; a name or a value the page doesn't know is left out, and the rest still counts. A text of another format is left alone.
-- The defaults behind `v1` are frozen in `<script id="link">`, apart from the page's own, so a link keeps its look when the page's defaults change.
+- It names only the settings that differ from the page's defaults, by the names of the controls' `id`s (`bg` for the background): numbers as the sliders have them, opacities in percent, colours as `ff8a3d`, switches as `1` or `0`, `seamDir` as `up` or `down`. The usual look is the plain address. The export's frame rate and size are not part of a look.
+- What a link holds is checked against the controls. A number out of range is brought into it; a name or a value the page doesn't know is left out, and the rest still counts.
+- The defaults are one table, `DEFAULTS` in `<script id="link">`: what the page opens with and what an address leaves out. Changing one changes the look of addresses that don't name it.
 - **Your own settings are safe.** A link's look is shown, not stored. Change any setting and that look becomes yours, stored in place of what you had; until then, the page opened without a link shows your own again.
-- Everything after `#` stays in the browser: it is never sent to a server.
+- The settings are part of the address, so the host sees them when a link is opened. They say what the figure looks like and nothing else.
 
 **The figure alone.** Add `view=stage` for the figure filling the window, with no controls, to embed or to use as a wallpaper:
 
 ```html
-<iframe src="https://kn-bloom.recanon.com/#v1&maxN=9&view=stage" title="An animated complete graph" width="600" height="600"></iframe>
+<iframe src="https://kn-bloom.recanon.com/?maxN=9&view=stage" title="An animated complete graph" width="600" height="600"></iframe>
 ```
 
 `Esc` leads from there to the whole page. For someone who asks their system for less motion, the figure stands still, complete.
@@ -77,10 +77,10 @@ https://kn-bloom.recanon.com/#v1&maxN=12&easing=linear
 The moving SVG of any look is also served, with nothing to save or upload first:
 
 ```html
-<img src="https://kn-bloom.recanon.com/lap.svg?v1&maxN=12&easing=linear" alt="The complete graph, growing from 1 to 12 points" width="600">
+<img src="https://kn-bloom.recanon.com/lap.svg?maxN=12&easing=linear" alt="The complete graph, growing from 1 to 12 points" width="600">
 ```
 
-- **The address.** Take a look's link and put what follows its `#` after `lap.svg?`. `lap.svg` alone is the usual look. Settings are checked as a link's are; an address whose text doesn't start with `v1` is refused, with a line that says so.
+- **The address.** Take a look's link and put `lap.svg` before its `?`. `lap.svg` alone is the usual look. Settings are checked as a link's are.
 - **The file** is the one *Save moving SVG* writes for a stage 800 px wide, so everything above holds for it. The page's own scripts write it (`build/served-svg.mjs`).
 - **Where it runs.** A Vercel Function (`api/lap.mjs`, `vercel.json`). It keeps no data, any site may use its files, and the page never calls it. Browsers keep a file for a day.
 
@@ -99,7 +99,7 @@ pnpm dev       # http://127.0.0.1:5173/ — or just open index.html
 
 ## Build
 
-`pnpm build` emits exactly one file: `dist/index.html` (about 134 kB, 73 kB gzipped). `build/build.mjs`:
+`pnpm build` emits exactly one file: `dist/index.html` (about 147 kB, 78 kB gzipped). `build/build.mjs`:
 
 1. fetches the Google Fonts stylesheet with a modern Chrome user-agent (so it gets woff2),
 2. keeps only the `latin` subset — which covers the UI's letters, `°`, `↑` and `↓`; `●`, `✕` and `→` come from the system font, in the source page too — and cuts the font payload to roughly a quarter,
@@ -118,7 +118,7 @@ The built page embeds the latin subsets of [Space Grotesk](https://github.com/fl
 
 Each gate proves one thing; none of them proves the next.
 
-- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as link texts and reads them back, and reads hostile texts (`build/link-test.mjs`); and it reads the SVG files of several looks, works out their stylesheets and compares them with the same reference (`build/svg-test.mjs`), and checks that an address gives the same file (`build/served-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, an SVG file holds the figure and nothing that runs or loads, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
+- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as addresses and reads them back, and reads hostile texts (`build/link-test.mjs`); and it reads the SVG files of several looks, works out their stylesheets and compares them with the same reference (`build/svg-test.mjs`), and checks that an address gives the same file (`build/served-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, an SVG file holds the figure and nothing that runs or loads, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
 - `pnpm build` **proves:** the fonts are embedded, and no tag or style in the emitted file loads from another host. **Does not prove:** what its script does.
 - `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, each Save button makes a file, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
 - Whether the animation, export, and presentation mode behave is settled only by opening `dist/index.html` in a browser — via `file://`, with DevTools' Network tab showing nothing but `data:` URIs — and watching it. Do that before cutting a release.
@@ -128,7 +128,7 @@ There is no ESLint and no test runner; these are deliberately the smallest gates
 ## Deployment
 
 A push to `shepherd` deploys https://kn-bloom.recanon.com/ on Vercel (`vercel.json`): the check, the build, and the function that answers `/lap.svg`. A pull request gets a preview of its own.
-https://moefingers.github.io/kn-bloom/ forwards there and takes the look after the `#` along, so older links and embedded figures keep working. It is one small page, `pages/index.html`, on GitHub Pages (`.github/workflows/deploy.yml`, run when that page changes). The Pages source must be set to **GitHub Actions** in the repository settings.
+https://moefingers.github.io/kn-bloom/ forwards there. It is one small page, `pages/index.html`, on GitHub Pages (`.github/workflows/deploy.yml`, run when that page changes). The Pages source must be set to **GitHub Actions** in the repository settings.
 
 The husky hooks check each commit: pre-commit runs the check on the staged page (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
 
