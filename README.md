@@ -2,7 +2,7 @@
 
 One HTML file. Open it. It runs.
 
-Points materialize one by one on a circle, and every pair is joined by a chord — the complete graph Kₙ, growing point by point from a minimum you set (K₁ by default) to a maximum of up to K₂₄, then rewinding or resetting. The whole app — canvas renderer, six easings, colour spectrum, presentation mode, animated-WebP exporter, favicon — is one `index.html`. Drop it on any static host or double-click it from disk. No accounts, no backend, no telemetry.
+Points materialize one by one on a circle, and every pair is joined by a chord — the complete graph Kₙ, growing point by point from a minimum you set (K₁ by default) to a maximum of up to K₂₄, then rewinding or resetting. The whole app — canvas renderer, six easings, colour spectrum, presentation mode, animated-WebP exporter, favicon — is one `index.html`. Drop it on any static host or double-click it from disk. No accounts, no backend, no telemetry. (One optional extra has a server: [a look's SVG at an address](#an-svg-at-an-address).)
 
 The built page (the live site, and `kn-bloom.html` on each [release](https://github.com/moefingers/kn-bloom/releases)) has its fonts embedded and makes no network request, so it runs offline. The source `index.html` in this repository loads its two font families from Google Fonts, and falls back to system fonts without a connection.
 
@@ -72,6 +72,18 @@ https://moefingers.github.io/kn-bloom/#v1&maxN=12&easing=linear
 
 **Save still SVG** writes this moment as plain lines and circles, to edit or print. **Save PNG** writes the same frame the WebP export would hold, at the export's size. Each SVG holds a title and, in its `<metadata>`, the link to its look.
 
+### An SVG at an address
+
+The moving SVG of any look is also served, with nothing to save or upload first:
+
+```html
+<img src="https://kn-bloom.vercel.app/lap.svg?v1&maxN=12&easing=linear" alt="The complete graph, growing from 1 to 12 points" width="600">
+```
+
+- **The address.** Take a look's link and put what follows its `#` after `lap.svg?`. `lap.svg` alone is the usual look. Settings are checked as a link's are; an address whose text doesn't start with `v1` is refused, with a line that says so.
+- **The file** is the one *Save moving SVG* writes for a stage 800 px wide, so everything above holds for it. The page's own scripts write it (`build/served-svg.mjs`).
+- **Where it runs.** A Vercel Function (`api/lap.mjs`, `vercel.json`). It keeps no data, any site may use its files, and the page never calls it. Browsers keep a file for a day.
+
 ## Stack
 
 Vanilla HTML, CSS, and JavaScript. Canvas 2D. No framework, no bundler, no runtime dependencies. The only devDependency is `husky` (git hooks); the build is a Node script.
@@ -83,7 +95,7 @@ pnpm install   # installs the git hooks
 pnpm dev       # http://127.0.0.1:5173/ — or just open index.html
 ```
 
-`index.html` is the whole app; edit it and reload. In development it loads its two font families from Google Fonts, exactly as written in the source. `pnpm dev` is a small no-cache static server for when you want an `http://` origin (device emulation, the Network panel); it answers only this machine, and nothing about the app needs it.
+`index.html` is the whole app; edit it and reload. In development it loads its two font families from Google Fonts, exactly as written in the source. `pnpm dev` is a small no-cache static server for when you want an `http://` origin (device emulation, the Network panel); it answers only this machine, and nothing about the app needs it. It serves `/lap.svg` too.
 
 ## Build
 
@@ -106,7 +118,7 @@ The built page embeds the latin subsets of [Space Grotesk](https://github.com/fl
 
 Each gate proves one thing; none of them proves the next.
 
-- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as link texts and reads them back, and reads hostile texts (`build/link-test.mjs`); and it reads the SVG files of several looks, works out their stylesheets and compares them with the same reference (`build/svg-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, an SVG file holds the figure and nothing that runs or loads, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
+- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as link texts and reads them back, and reads hostile texts (`build/link-test.mjs`); and it reads the SVG files of several looks, works out their stylesheets and compares them with the same reference (`build/svg-test.mjs`), and checks that an address gives the same file (`build/served-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, an SVG file holds the figure and nothing that runs or loads, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
 - `pnpm build` **proves:** the fonts are embedded, and no tag or style in the emitted file loads from another host. **Does not prove:** what its script does.
 - `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, each Save button makes a file, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
 - Whether the animation, export, and presentation mode behave is settled only by opening `dist/index.html` in a browser — via `file://`, with DevTools' Network tab showing nothing but `data:` URIs — and watching it. Do that before cutting a release.
@@ -116,6 +128,8 @@ There is no ESLint and no test runner; these are deliberately the smallest gates
 ## Deployment
 
 Built, checked, smoke-tested and deployed automatically to GitHub Pages via Actions on push to `shepherd` (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions** in the repository settings. The husky hooks check each commit: pre-commit runs the check on the staged page (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
+
+The served SVG is a Vercel project of its own, `kn-bloom`. It is deployed by hand with `vercel deploy --prod` from a clean checkout of `shepherd`; do that after a change to `index.html`'s `link`, `lap` or `figure` script, to `api/`, or to `build/served-svg.mjs`.
 
 ## Releasing
 

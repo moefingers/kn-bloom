@@ -1,6 +1,6 @@
 // build/check.mjs — prove every inline <script> in index.html parses,
 // that the lap it works out is the right one, that links keep their look,
-// and that the SVG files it saves are harmless and right.
+// and that the SVG files it saves or a server answers with are harmless and right.
 //
 // The app is a few classic (non-module) scripts inside one HTML file: the
 // lap, the links, the figure as SVG, and the page around them. No compiler
@@ -12,7 +12,8 @@
 // <script id="lap"> puts every point where lap-reference.mjs does
 // (lap-test.mjs); <script id="link"> reads and writes looks as text
 // (link-test.mjs); and <script id="figure"> writes files that hold the
-// figure and nothing else (svg-test.mjs). What it does not prove: that the
+// figure and nothing else (svg-test.mjs), the same ones build/served-svg.mjs
+// serves by address (served-test.mjs). What it does not prove: that the
 // page around them runs. A misspelt name or a missing element id passes here; `pnpm smoke` runs
 // the built page, and how it looks is settled in a browser (README,
 // "Verification").
@@ -27,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
 import { testLap } from './lap-test.mjs';
 import { testLink } from './link-test.mjs';
+import { testServed } from './served-test.mjs';
 import { testSvg } from './svg-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -126,4 +128,10 @@ for (const [id, test, file] of [['lap', testLap, 'lap-test'], ['link', testLink,
   }
   proved.push(summary);
 }
+const served = testServed(html);
+if (served.error) {
+  console.error(`[check] FAILED: ${served.error}`);
+  process.exit(1);
+}
+proved.push(served.summary);
 console.log(`[check] ok — ${proved.join('; ')}${STAGED ? ' (staged index.html)' : ''}`);
