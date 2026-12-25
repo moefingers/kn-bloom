@@ -151,15 +151,14 @@
   }
 </style>
 <script id="link">
-/* The look as a link's text, and back: #v1&maxN=12&easing=linear. The text names only
-   what differs from V1, so it stays short. Both ways are functions of their arguments,
+/* The look as an address's query, and back: ?maxN=12&easing=linear. The text names only
+   what differs from DEFAULTS, so it stays short. Both ways are functions of their arguments,
    and nothing here touches the page. `pnpm check` tests it (build/link-test.mjs). */
 var Link = (function () {
   'use strict';
 
-  // What a v1 link leaves out. These are the links' own defaults, frozen: the page's may
-  // change, and a change here would change the look of every link already made.
-  var V1 = Object.freeze({
+  // The usual look: what the page opens with, and what an address leaves out.
+  var DEFAULTS = Object.freeze({
     minN: 1, maxN: 7, seamN: 1, seamDir: 1, loop: false, reverse: true,
     moveMs: 650, birthMs: 175,
     stepPause: 0, turnPause: 600, fadeMs: 300, easing: 'elastic',
@@ -201,7 +200,7 @@ var Link = (function () {
   function valueFrom(k, text) {
     if (has(NUMBERS, k)) return numberFrom(k, text);
     if (has(CHOICES, k)) return has(CHOICES[k], text) ? CHOICES[k][text] : undefined;
-    if (typeof V1[k] === 'boolean') return text === '1' ? true : text === '0' ? false : undefined;
+    if (typeof DEFAULTS[k] === 'boolean') return text === '1' ? true : text === '0' ? false : undefined;
     return /^#?[0-9a-f]{6}$/i.test(text) ? '#' + text.slice(-6).toLowerCase() : undefined;
   }
 
@@ -211,44 +210,41 @@ var Link = (function () {
     return typeof v === 'boolean' ? (v ? '1' : '0') : v.replace('#', '');
   }
 
-  // The text for the look c, without its #. The page's own defaults (usual) need none.
-  // view is null, or 'stage' for a link that shows the figure alone.
-  function write(c, usual, view) {
-    var parts = ['v1'], plain = !view;
-    for (var k in V1) {
-      if (textOf(k, c[k]) !== textOf(k, V1[k])) parts.push(k + '=' + textOf(k, c[k]));
-      if (textOf(k, c[k]) !== textOf(k, usual[k])) plain = false;
-    }
+  // The address on page of the look c: page itself for the usual one. view is null, or
+  // 'stage' for an address that shows the figure alone.
+  function write(page, c, view) {
+    var parts = [];
+    for (var k in DEFAULTS) if (textOf(k, c[k]) !== textOf(k, DEFAULTS[k])) parts.push(k + '=' + textOf(k, c[k]));
     if (view) parts.push('view=' + view);
-    return plain ? '' : parts.join('&');
+    return parts.length ? page + '?' + parts.join('&') : page;
   }
 
-  // The look a text holds, as { c, view }, with or without its #; null when it is no v1
-  // link. What it doesn't know, or can't be, is left out; of a key given twice the last counts.
+  // The look a query holds, as { c, view }, with or without its ?; null when it names no
+  // setting. What it doesn't know, or can't be, is left out; of a key given twice the last counts.
   function read(text) {
-    text = text.replace(/^#/, '');
+    text = text.replace(/^\?/, '');
     try { text = decodeURIComponent(text); } catch (e) {}  // some apps escape & and = when passing a link on
-    var parts = text.split('&'), c = {}, view = null;
-    if (parts[0] !== 'v1') return null;
-    for (var k in V1) c[k] = V1[k];
-    for (var i = 1; i < parts.length; i++) {
+    var parts = text.split('&'), c = {}, view = null, named = false;
+    for (var k in DEFAULTS) c[k] = DEFAULTS[k];
+    for (var i = 0; i < parts.length; i++) {
       var eq = parts[i].indexOf('='), key = parts[i].slice(0, Math.max(0, eq)), v = parts[i].slice(eq + 1);
       if (key === 'view') view = v === 'stage' ? v : null;
-      if (!has(V1, key)) continue;
+      if (!has(DEFAULTS, key)) continue;
+      named = true;
       v = valueFrom(key, v);
       if (v !== undefined) c[key] = v;
     }
     c.minN = Math.min(c.minN, c.maxN);
-    return { c: c, view: view };
+    return named || view ? { c: c, view: view } : null;
   }
 
-  return { V1: V1, NUMBERS: NUMBERS, write: write, read: read };
+  return { DEFAULTS: DEFAULTS, NUMBERS: NUMBERS, write: write, read: read };
 })();
 </script>
 <script>
-// The figure alone (#v1&view=stage): said before the page is drawn, so its controls never flash.
+// The figure alone (?view=stage): said before the page is drawn, so its controls never flash.
 (function () {
-  var link = Link.read(location.hash);
+  var link = Link.read(location.search);
   if (link && link.view) document.documentElement.setAttribute('data-view', link.view);
 })();
 </script>
@@ -783,17 +779,7 @@ var Figure = (function () {
 (function () {
   'use strict';
 
-  var cfg = {
-    minN: 1, maxN: 7, seamN: 1, seamDir: 1, loop: false, reverse: true,
-    moveMs: 650, birthMs: 175,
-    stepPause: 0, turnPause: 600, fadeMs: 300, easing: 'elastic',
-    elasticAmp: 1, elasticDecay: 10,
-    lineW: 1.25, lineGlow: 14, lineAlpha: 0.75, lineColor: '#6ee7ff',
-    dotSize: 4.5, dotGlow: 10, dotColor: '#ffffff',
-    multiOn: true, baseHue: 0, blendLines: true,
-    bg: '#05070c', ringAlpha: 0.10,
-    showCount: false, highlightNew: false
-  };
+  var cfg = Object.assign({}, Link.DEFAULTS);
 
   var root = document.documentElement;
   var stage = document.getElementById('stage');
@@ -1151,7 +1137,7 @@ var Figure = (function () {
       setStatus('Export failed (' + (e && e.message || e) + '). A smaller size or a lower frame rate needs less memory.');
     } finally {
       setExporting(false);
-      if (location.hash !== seenHash) readAddress(); else writeAddress();  // both waited for this
+      writeAddress();  // it waited for this
     }
   }
 
@@ -1215,10 +1201,7 @@ var Figure = (function () {
 
   // The files that are ready at once: the lap as a moving SVG, and the moment on the stage
   // as a still one or a PNG.
-  // A file outlives the page's defaults, so its link always says v1.
-  function lookLink() {
-    return document.querySelector('link[rel=canonical]').href + '#' + (Link.write(cfg, Link.V1, null) || 'v1');
-  }
+  function lookLink() { return Link.write(document.querySelector('link[rel=canonical]').href, cfg, null); }
   function momentName() { return 'kn-bloom-' + shown.angles.length + (shown.angles.length === 1 ? '-point' : '-points'); }
   async function saveFile(make) {
     if (exporting) return;
@@ -1319,7 +1302,6 @@ var Figure = (function () {
   // While a link's look is on the stage, the person's own choices, which it leaves alone;
   // null when the look on the stage is their own.
   var ownChoices = null;
-  var usual;          // the page's defaults
   var canStore;       // whether the browser keeps settings here
   var saveTimer = null;
   function choose(key) {
@@ -1329,7 +1311,7 @@ var Figure = (function () {
     // The first change to a link's look makes that look the person's own. It is written at
     // once, or a reload right after would show the link again.
     if (ownChoices && key in cfg) {
-      for (var k in cfg) if (cfg[k] !== usual[k]) chosen[k] = true;
+      for (var k in cfg) if (cfg[k] !== Link.DEFAULTS[k]) chosen[k] = true;
       ownChoices = null;
       save();
     }
@@ -1415,33 +1397,23 @@ var Figure = (function () {
   // The address is a link to the look on the stage. The history entry of the person's own
   // look is marked as theirs, and on a reload their stored settings, at least as new as
   // the address, come before it. A look from a link is never marked, so it stays the link's.
-  // An address that has changed since seenHash is one to read, not to write over.
-  var seenHash = location.hash;
   function writeAddress() {
-    if (exporting || location.hash !== seenHash) return;
-    var text = Link.write(cfg, usual, root.getAttribute('data-view'));
-    var own = !!text && !ownChoices && canStore;
+    if (exporting) return;
+    var address = Link.write(location.pathname, cfg, root.getAttribute('data-view'));
+    var own = address !== location.pathname && !ownChoices && canStore;
     try {
-      if (location.hash.slice(1) !== text || !!(history.state && history.state.own) !== own)
-        history.replaceState(own ? { own: true } : null, '', text ? '#' + text : location.href.split('#')[0]);
+      if (location.pathname + location.search + location.hash !== address || !!(history.state && history.state.own) !== own)
+        history.replaceState(own ? { own: true } : null, '', address);
     } catch (e) {}  // a browser may refuse, or refuse for now; the look is stored all the same
-    seenHash = location.hash;
   }
 
-  // Take the look from the address: a link's, or the person's own when it holds none. A text
-  // that is no link this page can read is left there, and changes nothing.
+  // Take the look from the address the page was opened at; one that holds none leaves the
+  // person's own.
   function readAddress() {
-    if (exporting) return;
-    flushStored();
-    seenHash = location.hash;
-    var link = Link.read(location.hash);
-    if (!link && location.hash.length > 1) return;
+    var link = Link.read(location.search);
     if (link && !(canStore && history.state && history.state.own)) {
-      if (!ownChoices) ownChoices = choicesNow();
+      ownChoices = choicesNow();
       showLook(link.c);
-    } else if (ownChoices) {
-      showLook(Object.assign({}, usual, ownChoices));
-      ownChoices = null;
     }
     setStageOnly(!!link && !!link.view);
     writeAddress();
@@ -1556,8 +1528,7 @@ var Figure = (function () {
   readers.push(syncElasticRows);
   readers.push(noteSaving);
 
-  readControls();
-  usual = Object.assign({}, cfg);
+  fillControls(Link.DEFAULTS);
   applyStored();
   readControls();
 
@@ -1576,7 +1547,7 @@ var Figure = (function () {
       localStorage.removeItem(STORE_KEY);
       localStorage.removeItem(LEGACY_KEY);
     } catch (e) {}
-    try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) {}
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
     location.reload();
   });
   $('expFps').addEventListener('change', function () { choose('fps'); });
@@ -1625,7 +1596,6 @@ var Figure = (function () {
   begin();
   readAddress();
   if (lessMotion) setPlaying(false);
-  window.addEventListener('hashchange', function () { readAddress(); });
   requestAnimationFrame(frame);
   fit();
 })();

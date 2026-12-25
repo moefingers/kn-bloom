@@ -17,7 +17,7 @@ import { Script } from 'node:vm';
 import * as reference from './lap-reference.mjs';
 
 const SIDE = 800;
-const SOURCE = 'https://example.org/#v1&maxN=5';
+const SOURCE = 'https://example.org/?maxN=5&easing=linear';
 const BASE = {
   minN: 1, maxN: 7, seamN: 1, seamDir: 1, loop: false, reverse: true,
   moveMs: 650, birthMs: 175, stepPause: 0, turnPause: 600, fadeMs: 300,

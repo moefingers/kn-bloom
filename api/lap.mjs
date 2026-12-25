@@ -1,4 +1,4 @@
-// GET /lap.svg?v1&maxN=12 (vercel.json sends it here): the moving SVG of a look.
+// GET /lap.svg?maxN=12 (vercel.json sends it here): the moving SVG of a look.
 import { readFileSync } from 'node:fs';
 import { svgServer } from '../build/served-svg.mjs';
 
