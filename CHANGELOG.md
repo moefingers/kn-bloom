@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A link names the loop seam in use.** With the most points brought down to 5, the address could still say `seamN=18`.
+
 ### Added
 - **Up to 96 points,** where the most was 24.
 - **Copy the moving SVG's address.** A button under Save moving SVG copies the address that answers with this look.

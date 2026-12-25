@@ -5,6 +5,7 @@
 //      the rest.
 //   2. Each number's range and step are its slider's.
 //   3. A look written as an address reads back as the same look.
+//      Its seam is the one in use, whatever the settings keep.
 //   4. Whatever the text, the look it gives is one the controls could make.
 //
 // What it does not prove: what the page does with a look or with the
@@ -30,6 +31,18 @@ const LINKS = [
   ['?bg=%23140A07', { bg: '#140a07' }],
   ['?maxN=3&maxN=5', { maxN: 5 }],
   ['?minN=9&maxN=4', { minN: 4, maxN: 4 }],
+  ['?maxN=5&seamN=18', { maxN: 5, seamN: 5 }],
+];
+
+// Settings that hold a seam the range leaves out, or a direction an end leaves no choice of, and
+// the query that says what is in use.
+const IN_USE = [
+  [{ maxN: 5, seamN: 18 }, '?maxN=5&seamN=5'],
+  [{ maxN: 5, seamN: 18, seamDir: -1 }, '?maxN=5&seamN=5'],
+  [{ maxN: 20, seamN: 18, seamDir: -1 }, '?maxN=20&seamN=18&seamDir=down'],
+  [{ minN: 3 }, '?minN=3'],
+  [{ minN: 4, maxN: 4, seamN: 9, seamDir: -1 }, '?minN=4&maxN=4'],
+  [{ seamDir: -1 }, ''],
 ];
 
 // Texts no page would write. The number is how many settings may differ
@@ -80,6 +93,7 @@ function mustBePossible(look, { NUMBERS, DEFAULTS }, text) {
     else if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/.test(value)) refuse(key);
   }
   if (look.minN > look.maxN) refuse('minN');
+  if (look.seamN > look.maxN) refuse('seamN');
 }
 
 function linksRead(Link) {
@@ -104,6 +118,19 @@ function sameRanges(Link, html) {
   }
   const missing = Object.keys(Link.DEFAULTS).find((key) => typeof Link.DEFAULTS[key] === 'number' && key !== 'seamDir' && !Link.NUMBERS[key]);
   if (missing) throw new Broken(`NUMBERS has no ${missing}, so a link can't carry it`);
+}
+
+// A look as it plays: its seam within the range, and up where an end leaves one way out.
+function inUse(look) {
+  const seamN = Math.max(look.minN, Math.min(look.maxN, look.seamN));
+  return { ...look, seamN, seamDir: seamN === look.minN || seamN === look.maxN ? 1 : look.seamDir };
+}
+
+function onlyWhatIsInUse(Link) {
+  for (const [changes, wanted] of IN_USE) {
+    const address = Link.write(PAGE, { ...Link.DEFAULTS, ...changes }, null);
+    if (address !== PAGE + wanted) throw new Broken(`the look ${JSON.stringify(changes)} has the address ${shown(address)}, not ${shown(PAGE + wanted)}`);
+  }
 }
 
 // Returns how many looks went there and back.
@@ -131,13 +158,13 @@ function thereAndBack(Link) {
     if (look.minN > look.maxN) look.maxN = look.minN;
     for (const view of [null, 'stage']) {
       const address = Link.write(PAGE, look, view);
-      const isUsual = Object.keys(DEFAULTS).every((key) => same(look[key], DEFAULTS[key]));
+      const isUsual = Object.keys(DEFAULTS).every((key) => same(inUse(look)[key], DEFAULTS[key]));
       if ((address === PAGE) !== (isUsual && !view)) throw new Broken(`the address of ${isUsual ? "the page's usual look" : 'a look of its own'} is ${shown(address)}; only the usual look has the page's own`);
       if (address === PAGE) continue;
       const text = address.slice(PAGE.length);
       if (!/^\?[\w&=.-]+$/.test(text)) throw new Broken(`the text ${shown(text)} holds characters an app may escape or cut at`);
       const link = Link.read(text);
-      mustBe(link.c, look, text);
+      mustBe(inUse(link.c), inUse(look), text);
       mustBePossible(link.c, Link, text);
       if (link.view !== view) throw new Broken(`the text ${shown(text)} gives view ${link.view}, not ${view}`);
     }
@@ -170,6 +197,7 @@ export function testLink(script, lineOffset, html) {
     const Link = new Script(`(function () {${script}\nreturn Link; })`, { filename: 'index.html', lineOffset }).runInThisContext()();
     linksRead(Link);
     sameRanges(Link, html);
+    onlyWhatIsInUse(Link);
     const looks = thereAndBack(Link);
     hostileTexts(Link);
     return { summary: `${looks.toLocaleString('en')} looks go into an address and back, and ${HOSTILE.length} hostile ones do no harm` };
