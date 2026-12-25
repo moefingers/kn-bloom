@@ -127,16 +127,14 @@ There is no ESLint and no test runner; these are deliberately the smallest gates
 
 ## Deployment
 
-A push to `shepherd` deploys twice:
-
-- **https://kn-bloom.recanon.com/**, on Vercel (`vercel.json`): the check, the build, and the function that answers `/lap.svg`. A pull request gets a preview of its own.
-- **https://moefingers.github.io/kn-bloom/**, on GitHub Pages (`.github/workflows/deploy.yml`): the same page, checked, built and smoke-tested. The Pages source must be set to **GitHub Actions** in the repository settings.
+A push to `shepherd` deploys https://kn-bloom.recanon.com/ on Vercel (`vercel.json`): the check, the build, and the function that answers `/lap.svg`. A pull request gets a preview of its own.
+https://moefingers.github.io/kn-bloom/ forwards there and takes the look after the `#` along, so older links and embedded figures keep working. It is one small page, `pages/index.html`, on GitHub Pages (`.github/workflows/deploy.yml`, run when that page changes). The Pages source must be set to **GitHub Actions** in the repository settings.
 
 The husky hooks check each commit: pre-commit runs the check on the staged page (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## Releasing
 
-Releases follow [SemVer](https://semver.org/) and are cut by pushing a `vX.Y.Z` tag. The release workflow (`.github/workflows/release.yml`) verifies the tag matches `package.json`, runs the check, the build and the smoke test, and creates a GitHub Release with auto-generated notes and the built file attached as `kn-bloom.html`. The Pages deploy fires separately from the same `shepherd` push.
+Releases follow [SemVer](https://semver.org/) and are cut by pushing a `vX.Y.Z` tag. The release workflow (`.github/workflows/release.yml`) verifies the tag matches `package.json`, runs the check, the build and the smoke test, and creates a GitHub Release with auto-generated notes and the built file attached as `kn-bloom.html`. Vercel deploys the page separately, from the same `shepherd` push.
 
 To cut a release:
 
@@ -152,7 +150,7 @@ pnpm release:minor   # 1.0.0 → 1.1.0
 pnpm release:major   # 1.0.0 → 2.0.0
 ```
 
-Each script runs `pnpm version <bump>`, which bumps `package.json`, creates a `chore(release): vX.Y.Z` commit, and tags it. Then `git push --follow-tags` ships the commit to `shepherd` and the tag to origin, triggering both the Pages deploy and the release workflow.
+Each script runs `pnpm version <bump>`, which bumps `package.json`, creates a `chore(release): vX.Y.Z` commit, and tags it. Then `git push --follow-tags` ships the commit to `shepherd` and the tag to origin, triggering both the Vercel deployment and the release workflow.
 
 After the workflow finishes, edit the release on github.com if you want to add prose above the auto-generated commit list.
 

@@ -1,8 +1,11 @@
-name: Deploy to GitHub Pages
+# Publishes pages/index.html, which forwards moefingers.github.io/kn-bloom to the
+# page's home, https://kn-bloom.recanon.com/. Vercel deploys the page itself.
+name: Deploy the forward to GitHub Pages
 
 on:
   push:
     branches: [shepherd]
+    paths: [pages/**, .github/workflows/deploy.yml]
 
 permissions:
   contents: read
@@ -21,19 +24,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Installs the pnpm that package.json's `packageManager` names, then
-      # Node, then the dependencies, exactly as pnpm-lock.yaml has them.
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          runtime: node@26
-          cache: true
-          require-lockfile: true
-      - run: pnpm check
-      - run: pnpm build
-      - run: pnpm smoke
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: dist
+          path: pages
 
   deploy:
     needs: build
