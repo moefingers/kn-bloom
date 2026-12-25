@@ -76,6 +76,7 @@ function launch(chromePath, profile) {
     '--no-default-browser-check',
     '--disable-background-networking',
     '--disable-extensions',
+    '--enable-unsafe-swiftshader', // WebGL in software where there is no graphics card, as in CI
     'about:blank',
   ];
   const child = spawn(chromePath, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
