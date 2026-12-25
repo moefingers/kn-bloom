@@ -16,7 +16,7 @@ const SAME = [
   ['', ['', '?', '?maxN=7', '?nonsense=1', '?3']],
   ['?maxN=12&easing=linear', ['?maxN=12&easing=linear', '?maxN%3D12%26easing%3Dlinear', '?easing=linear&maxN=12', '?maxN=12&easing=linear&view=stage', '?nonsense=1&maxN=12&easing=linear']],
   ['?multiOn=0&bg=140a07&maxN=3', ['?maxN=3&bg=140a07&multiOn=0', '?maxN=3&bg=%23140A07&multiOn=0']],
-  ['?maxN=24', ['?maxN=24', '?maxN=9999']],
+  ['?maxN=96', ['?maxN=96', '?maxN=9999']],
 ];
 const HOSTILE = [
   '?bg="/><script>alert(1)</script>', '?bg=%22%2F%3E%3Cscript%3Ealert(1)%3C/script%3E', '?maxN=]]></style><script>alert(1)</script>',
