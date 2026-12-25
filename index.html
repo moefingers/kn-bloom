@@ -60,6 +60,9 @@
   .app{display:flex; flex:1; min-height:0}
   .stage{position:relative; flex:1; min-width:0; min-height:0; background:var(--stage-bg-solid, #05070c)}
   canvas{display:block; width:100%; height:100%}
+  #cv{position:relative}  /* over the GPU's, for the count */
+  #gl{position:absolute; inset:0}
+  #gl[hidden]{display:none}
 
   aside.panel{
     width:304px; flex:none; overflow-y:auto;
@@ -261,6 +264,7 @@ var Link = (function () {
 
 <div class="app">
   <div class="stage" id="stage">
+    <canvas id="gl" aria-hidden="true" hidden></canvas>
     <canvas id="cv" role="img" aria-label="Animated points on a circle connected by chords"></canvas>
   </div>
 
@@ -334,6 +338,8 @@ var Link = (function () {
       <h2>Stage</h2>
       <div class="row"><label for="bgColor">Background</label><input autocomplete="off" type="color" id="bgColor" value="#05070c"><span class="val" id="bgColorVal"></span></div>
       <div class="row"><label for="ringAlpha">Circle</label><input autocomplete="off" type="range" id="ringAlpha" min="0" max="100" step="1" value="10"><span class="val" id="ringAlphaVal"></span></div>
+      <div class="row check"><label for="gpu">GPU renderer</label><input autocomplete="off" type="checkbox" id="gpu" aria-describedby="gpuNote"></div>
+      <p class="note" id="gpuNote">Draws the stage with WebGL, on the graphics card. It is kept in this browser and is no part of a link. Saved files are the same either way.<strong id="gpuNone" hidden> Not available here just now, so the stage is drawn the usual way.</strong></p>
     </div>
 
     <div class="group export-group">
@@ -775,6 +781,223 @@ var Figure = (function () {
 })();
 </script>
 
+<script id="gpu-figure">
+/* The figure drawn by WebGL2, picture for picture what draw() paints on a 2D canvas, and in its
+   order: the circle, the chords' glow, the chords, the points. The count is text, and stays on
+   the 2D canvas. Gpu.on(canvas) gives a function that draws a moment there, or null where
+   there is no WebGL2; it throws if a shader doesn't build. */
+var Gpu = (function () {
+  'use strict';
+
+  var MOST = Link.NUMBERS.maxN[1];
+
+  // The points as x, y (pixels), hue and opacity; one never drawn has the opacity -1.
+  var POINTS = 'uniform vec2 res;uniform vec4 pts[' + MOST + '];' +
+    'vec4 put(vec2 p){return vec4(p.x/res.x*2.-1.,1.-p.y/res.y*2.,0,1);}' +
+    'const vec4 NOWHERE=vec4(2,2,2,1);' +
+    'vec3 hsl(float h){vec3 k=mod(vec3(0,8,4)+mod(h,360.)/30.,12.);return .6-.34*max(vec3(-1),min(min(k-3.,9.-k),vec3(1)));}';
+  var CORNER = 'vec2 o=vec2(gl_VertexID&1,gl_VertexID>>1);';
+  // How much of a pixel at d from the middle a band covers that reaches h to either side.
+  var BAND = 'float band(float d,float h){return clamp(min(d+.5,h)-max(d-.5,-h),0.,1.);}';
+
+  // A chord: a line with round ends. mode 0 is its gradient, 1 the gradient's middle color, 2 its
+  // coverage alone. part 1 leaves out the newest point's chords, 2 has only those.
+  var CHORD_V = POINTS + 'layout(location=0) in vec2 ij;uniform float w,scale;uniform int mode,part,newest;' +
+    'out vec2 q;flat out float len,al;flat out vec3 A,M,B;void main(){vec4 a=pts[int(ij.x)],b=pts[int(ij.y)];' +
+    'vec2 t=(b.xy-a.xy)*scale;len=length(t);bool last=int(ij.y)==newest;' +
+    'if(a.w<0.||b.w<0.||(part==1&&last)||(part==2&&!last)||(mode==0&&len<.01)){gl_Position=NOWHERE;return;}' +
+    't=len>0.?t/len:vec2(1,0);' + CORNER + 'float e=w*.5+1.;q=vec2(mix(-e,len+e,o.x),mix(-e,e,o.y));' +
+    'gl_Position=put(a.xy*scale+t*q.x+vec2(-t.y,t.x)*q.y);al=b.w;' +
+    'A=hsl(a.z);B=hsl(b.z);M=hsl(a.z+(mod(b.z-a.z+540.,360.)-180.)/2.);}';
+  var CHORD_F = BAND + 'in vec2 q;flat in float len,al;flat in vec3 A,M,B;uniform float w,alpha;uniform int mode;out vec4 o;void main(){' +
+    'float k=band(length(vec2(q.x-clamp(q.x,0.,len),q.y)),w*.5);if(mode==2){o=vec4(k);return;}' +
+    'float t=clamp(q.x/len,0.,1.)*2.;vec3 c=mode==1?M:t<1.?mix(A,M,t):mix(M,B,t-1.);k*=alpha*al;o=vec4(c*k,k);}';
+
+  // A point with its glow, or with thick > 0 the newest one's mark, a ring with its own. The glow
+  // is a disc under a Gaussian blur, summed across the disc.
+  var DOT_V = POINTS + 'uniform float r,sigma,thick;uniform int from;out vec2 q;flat out vec3 hue;flat out float al;void main(){' +
+    'vec4 p=pts[gl_InstanceID+from];' + CORNER + 'q=(o*2.-1.)*(r+thick+3.*sigma+1.);gl_Position=put(p.xy+q);hue=hsl(p.z);al=p.w;}';
+  var DOT_F = BAND + 'in vec2 q;flat in vec3 hue;flat in float al;uniform float r,sigma,thick,alpha,own;uniform vec3 color;out vec4 o;' +
+    'float erf(float x){float p=1.+x*(.278393+x*(.230389+x*(.000972+x*.078108)));p*=p;return 1.-1./(p*p);}' +
+    'float blurred(float d,float R){float lo=max(-R,d-3.*sigma),hi=min(R,d+3.*sigma),s=0.;if(hi<=lo)return 0.;float dx=(hi-lo)/16.;' +
+    'for(int i=0;i<16;i++){float x=lo+(float(i)+.5)*dx,u=(x-d)/sigma;s+=exp(-.5*u*u)*erf(sqrt(max(0.,R*R-x*x))/(sigma*1.41421356));}' +
+    'return s*dx/(sigma*2.50662827);}' +
+    'void main(){float d=length(q),k=thick>0.?band(d-r,thick):band(d,r),g=0.;' +
+    'if(sigma>0.)g=thick>0.?blurred(d,r+thick)-blurred(d,r-thick):blurred(d,r);' +
+    'k*=alpha*al;g*=alpha*al;float a=k+g*(1.-k);o=vec4(mix(color,hue,own)*a,a);}';
+
+  var SHEET_V = 'out vec2 uv;void main(){' + CORNER + 'uv=o;gl_Position=vec4(o*2.-1.,0,1);}';
+  var RING_F = BAND + 'in vec2 uv;uniform vec2 res;uniform float r,w;uniform vec4 color;out vec4 o;void main(){' +
+    'float k=band(length((uv-.5)*res)-r,w*.5)*color.a;o=vec4(color.rgb*k,k);}';
+  var BLUR_F = 'in vec2 uv;uniform sampler2D from;uniform vec2 along;uniform float sigma;out vec4 o;void main(){' +
+    'vec4 s=vec4(0);float m=0.;int R=int(ceil(sigma*3.));for(int i=-R;i<=R;i++){float g=exp(-float(i*i)/(2.*sigma*sigma));' +
+    's+=g*texture(from,uv+along*float(i));m+=g;}o=s/m;}';
+  var LAY_F = 'in vec2 uv;uniform sampler2D from;uniform vec4 paint;out vec4 o;void main(){o=texture(from,uv)*paint;}';
+
+  function rgb(hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16) / 255; }); }
+
+  function on(canvas) {
+    var gl = canvas.getContext('webgl2', { antialias: false });
+    if (!gl) return null;
+
+    function program(vertex, fragment) {
+      var p = gl.createProgram();
+      [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].forEach(function (x) {
+        var s = gl.createShader(x[0]);
+        gl.shaderSource(s, '#version 300 es\nprecision highp float;precision highp int;' + x[1]);
+        gl.compileShader(s);
+        gl.attachShader(p, s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'no shader');
+      });
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'no program');
+      var at = {};
+      for (var i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) {
+        var name = gl.getActiveUniform(p, i).name.replace('[0]', '');
+        at[name] = gl.getUniformLocation(p, name);
+      }
+      return { p: p, at: at };
+    }
+    var chord = program(CHORD_V, CHORD_F), dot = program(DOT_V, DOT_F);
+    var ring = program(SHEET_V, RING_F), blur = program(SHEET_V, BLUR_F), lay = program(SHEET_V, LAY_F);
+
+    // Every pair of points, in the order draw() goes through them.
+    var pairs = [], bare = gl.createVertexArray(), paired = gl.createVertexArray();
+    for (var i = 0; i < MOST; i++) for (var j = i + 1; j < MOST; j++) pairs.push(i, j);
+    gl.bindVertexArray(paired);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pairs), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(0, 1);
+
+    // Layers to draw on, each made again when its size changes. Halves, where the graphics card
+    // can draw on them: a faint glow in 8 bits shows steps.
+    var fine = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    var layers = {};
+    function layer(name, w, h) {
+      var t = layers[name];
+      if (t && t.w === w && t.h === h) return t;
+      if (t) { gl.deleteTexture(t.texture); gl.deleteFramebuffer(t.frame); }
+      t = layers[name] = { w: w, h: h, texture: gl.createTexture(), frame: gl.createFramebuffer() };
+      gl.bindTexture(gl.TEXTURE_2D, t.texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, fine ? gl.RGBA16F : gl.RGBA8, w, h);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.texture, 0);
+      return t;
+    }
+
+    var pts = new Float32Array(MOST * 4);
+
+    // The moment s of the look c, on a stage w by h, at px pixels to one of its units.
+    return function (w, h, px, s, c) {
+      var W = canvas.width, H = canvas.height, r = Figure.radiusOf(w, h, c) * px;
+      var n = s.angles.length, newest = s.newest, blend = c.multiOn && c.blendLines;
+      for (var k = 0; k < MOST; k++) {
+        var rad = k < n ? (s.angles[k] - 90) * Math.PI / 180 : 0;
+        pts[k * 4] = W / 2 + r * Math.cos(rad);
+        pts[k * 4 + 1] = H / 2 + r * Math.sin(rad);
+        pts[k * 4 + 2] = Figure.pointHue(k, c);
+        pts[k * 4 + 3] = k >= n ? -1 : k === newest ? s.fade : 1;
+      }
+
+      function target(t) { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.frame : null); gl.viewport(0, 0, t ? t.w : W, t ? t.h : H); }
+      function clear(t) { target(t); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      function use(program, values) {
+        gl.useProgram(program.p);
+        for (var name in values) {
+          var v = values[name], at = program.at[name];
+          if (!v.length) gl.uniform1f(at, v);
+          else gl['uniform' + v.length + 'fv'](at, v);
+        }
+      }
+      function sheet() { gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+      function chords(t, scale, mode, part) {
+        use(chord, { res: [t ? t.w : W, t ? t.h : H], scale: scale, w: c.lineW * px * scale });
+        gl.uniform4fv(chord.at.pts, pts);
+        gl.uniform1f(chord.at.alpha, c.lineAlpha);
+        gl.uniform1i(chord.at.mode, mode);
+        gl.uniform1i(chord.at.part, part);
+        gl.uniform1i(chord.at.newest, newest);
+        gl.bindVertexArray(paired);
+        // One color's chords are one stroke: where they cross, it is no stronger.
+        gl.blendEquation(mode === 2 ? gl.MAX : gl.FUNC_ADD);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pairs.length / 2);
+        gl.blendEquation(gl.FUNC_ADD);
+      }
+      function layDown(t, paint) {
+        target(null);
+        use(lay, { paint: paint });
+        gl.bindTexture(gl.TEXTURE_2D, t.texture);
+        sheet();
+      }
+      // The chords on a layer, blurred, and the layer laid down. A wide blur is made small.
+      function glow(mode, part, paint) {
+        var sigma = c.lineGlow * px / 2, scale = Math.min(1, 4 / sigma);
+        var a = layer('a', Math.ceil(W * scale), Math.ceil(H * scale)), b = layer('b', a.w, a.h);
+        clear(a);
+        chords(a, scale, mode, part);
+        gl.disable(gl.BLEND);
+        [[a, b, [1 / a.w, 0]], [b, a, [0, 1 / a.h]]].forEach(function (x) {
+          target(x[1]);
+          use(blur, { sigma: sigma * scale, along: x[2] });
+          gl.bindTexture(gl.TEXTURE_2D, x[0].texture);
+          sheet();
+        });
+        gl.enable(gl.BLEND);
+        layDown(a, paint);
+      }
+      function dots(from, count, radius, thick, alpha) {
+        use(dot, { res: [W, H], r: radius * px, thick: thick * px, sigma: c.dotGlow * px / 2, alpha: alpha, own: c.multiOn ? 1 : 0 });
+        gl.uniform3fv(dot.at.color, rgb(c.dotColor));
+        gl.uniform4fv(dot.at.pts, pts);
+        gl.uniform1i(dot.at.from, from);
+        gl.bindVertexArray(bare);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      }
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      clear(null);
+      var line = rgb(c.lineColor);
+      if (c.ringAlpha > 0) { use(ring, { res: [W, H], r: r, w: px, color: line.concat(c.ringAlpha) }); sheet(); }
+
+      if (n > 1 && blend) {
+        if (c.lineGlow > 0) glow(1, 0, [1, 1, 1, 1]);
+        target(null);
+        chords(null, 1, 0, 0);
+      } else if (n > 1) {
+        (newest < 0 ? [0] : [1, 2]).forEach(function (part) {
+          var a = c.lineAlpha * (part === 2 ? s.fade : 1), paint = [line[0] * a, line[1] * a, line[2] * a, a];
+          if (c.lineGlow > 0) glow(2, part, paint);
+          var whole = layer('whole', W, H);
+          clear(whole);
+          chords(whole, 1, 2, part);
+          layDown(whole, paint);
+        });
+      }
+
+      if (c.dotSize > 0) {
+        target(null);
+        if (newest >= 0) {  // under the others, as it comes out of one
+          var radius = c.dotSize;
+          if (c.highlightNew) radius *= 1.5 * (s.spawnScale != null ? Math.max(0.05, s.spawnScale) : 1);
+          dots(newest, 1, radius, 0, 1);
+          if (c.highlightNew) dots(newest, 1, radius + 5, 1, 0.4);
+        }
+        dots(0, newest >= 0 ? newest : n, c.dotSize, 0, 1);
+      }
+    };
+  }
+
+  return { on: on };
+})();
+</script>
+
 <script>
 (function () {
   'use strict';
@@ -958,23 +1181,51 @@ var Figure = (function () {
       g.restore();
     }
 
-    if (c.showCount) {
-      g.save();
-      g.fillStyle = hexAlpha(c.dotColor, 0.6);
-      g.font = '500 13px ' + mono;
-      g.textAlign = 'left';
-      g.textBaseline = 'bottom';
-      var m = s.angles.length;
-      var lines = Math.round(m * (m - 1) / 2);
-      g.fillText(m + (m === 1 ? ' point / ' : ' points / ') + lines + (lines === 1 ? ' line' : ' lines'), 16, h - 14);
-      g.restore();
-    }
+    if (c.showCount) drawCount(g, h, s, c);
   }
+
+  function drawCount(g, h, s, c) {
+    g.save();
+    g.fillStyle = hexAlpha(c.dotColor, 0.6);
+    g.font = '500 13px ' + mono;
+    g.textAlign = 'left';
+    g.textBaseline = 'bottom';
+    var m = s.angles.length;
+    var lines = Math.round(m * (m - 1) / 2);
+    g.fillText(m + (m === 1 ? ' point / ' : ' points / ') + lines + (lines === 1 ? ' line' : ' lines'), 16, h - 14);
+    g.restore();
+  }
+
+  // The GPU renderer, for the stage alone: what is saved is always draw()'s. gpuDraw is null
+  // while the 2D canvas draws, which it does wherever WebGL2 is missing, fails or is lost.
+  var glCv = document.getElementById('gl');
+  var gpuWanted = false, gpuMade = null, gpuDraw = null;
+  function startGpu() {
+    if (gpuWanted && !gpuMade) {
+      try { gpuMade = Gpu.on(glCv); } catch (e) {}
+    }
+    gpuDraw = gpuWanted ? gpuMade : null;
+    glCv.hidden = !gpuDraw;
+    $('gpuNone').hidden = !gpuWanted || !!gpuDraw;
+    if (W) render();
+  }
+  function setGpu(on) { gpuWanted = $('gpu').checked = on; startGpu(); }
+  glCv.addEventListener('webglcontextlost', function (e) {
+    e.preventDefault();  // or it is never given back
+    gpuMade = null;
+    startGpu();
+  });
+  glCv.addEventListener('webglcontextrestored', startGpu);
 
   // A setting changed while paused leaves the points where they stand; the fade follows it.
   function render() {
     shown.fade = Lap.fadeIn(cfg, place.step, clock - place.start);
-    draw(ctx, W, H, shown, cfg, false);
+    if (gpuDraw) {
+      if (glCv.width !== cv.width || glCv.height !== cv.height) { glCv.width = cv.width; glCv.height = cv.height; }
+      gpuDraw(W, H, ctx.getTransform().a, shown, cfg);
+      ctx.clearRect(0, 0, W, H);
+      if (cfg.showCount) drawCount(ctx, H, shown, cfg);
+    } else draw(ctx, W, H, shown, cfg, false);
     stale = false;
   }
 
@@ -1332,7 +1583,8 @@ var Figure = (function () {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         c: c,
         fps: chosen.fps ? $('expFps').value : undefined,
-        size: chosen.size ? $('expSize').value : undefined
+        size: chosen.size ? $('expSize').value : undefined,
+        gpu: chosen.gpu ? gpuWanted : undefined
       }));
       canStore = true;
     } catch (e) { canStore = false; }
@@ -1392,6 +1644,7 @@ var Figure = (function () {
     if (saved.c && typeof saved.c === 'object') chosen = fillControls(saved.c);
     if (saved.fps != null && setSelect('expFps', saved.fps)) chosen.fps = true;
     if (saved.size != null && setSelect('expSize', saved.size)) chosen.size = true;
+    if (typeof saved.gpu === 'boolean') { setGpu(saved.gpu); chosen.gpu = true; }
   }
 
   // The address is a link to the look on the stage. The history entry of the person's own
@@ -1552,6 +1805,7 @@ var Figure = (function () {
   });
   $('expFps').addEventListener('change', function () { choose('fps'); });
   $('expSize').addEventListener('change', function () { choose('size'); });
+  $('gpu').addEventListener('change', function () { setGpu($('gpu').checked); choose('gpu'); });
 
   var hintTimer = null;
   function setPresentation(on) {
