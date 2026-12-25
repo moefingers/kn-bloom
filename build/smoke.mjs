@@ -9,9 +9,12 @@
 //   3. the page asked for nothing beyond itself (data: and blob:
 //      addresses stay inside the file);
 //   4. each Save button makes a file: pressed, it hands the browser a
-//      download, and the status line says "Saved" with that file's name.
+//      download, and the status line says "Saved" with that file's name;
+//   5. the GPU renderer draws what the 2D canvas does: paused, the stage is
+//      pictured with the switch off and on, and the two hardly differ.
+//      Where Chrome has no WebGL2 at all, the page must say so instead.
 //
-// What it does not see: how the animation looks, what a saved file
+// What it does not see: whether the animation looks right, what a saved file
 // holds, the WebP exporter, the presentation mode, or anything that goes
 // wrong more than a second and a half after the last press. A preconnect
 // hint is not a request, so it isn't seen either; the build refuses
@@ -36,6 +39,7 @@ const SAVE_MS = 5_000; // for a pressed Save button to make its file
 const WATCH_MS = 1_500; // then, for late errors and requests
 const LIMIT_MS = 90_000; // for the whole run, a slow Chrome start included
 const SAVES = ['saveMoving', 'saveStill', 'savePng']; // the Save buttons, by id
+const GPU_APART = 0.35; // how far the two renderers' pictures may be apart, a mean of 255: they are at 0.1, and at 0.55 without the chords
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -182,14 +186,57 @@ async function visit(chrome, address, folder) {
     } while (Date.now() < until && !(downloads.length > before && said.includes(downloads[before])));
     saves.push({ id, said, file: downloads[before] });
   }
+  const gpu = readOut ? await compareRenderers(send) : null;
   await wait(WATCH_MS);
 
   // The first request is the page itself.
-  return { slider, readOut, saves, errors, requests: requests.slice(1) };
+  return { slider, readOut, saves, gpu, errors, requests: requests.slice(1) };
+}
+
+// Pause, picture the stage as each renderer draws it, and let the page compare the two.
+async function compareRenderers(send) {
+  const run = async (expression) => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (exceptionDetails) throw new Error(`comparing the renderers: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+    return result.value;
+  };
+  // The usual look at a moment with chords; then two frames, for the drawing to be on the screen.
+  const settle = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
+  const clip = await run(`(async () => {
+    while (!/[4-7]-points/.test(document.getElementById('expStatus').textContent)) {
+      document.getElementById('saveStill').click();
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    document.getElementById('playBtn').click();
+    await ${settle};
+    const { x, y, width, height } = document.getElementById('stage').getBoundingClientRect();
+    return { x, y, width, height, scale: 1 };
+  })()`);
+  const picture = async () => (await send('Page.captureScreenshot', { format: 'png', clip })).data;
+  const usual = await picture();
+  const none = await run(`(async () => { document.getElementById('gpu').click(); await ${settle}; return !document.getElementById('gpuNone').hidden; })()`);
+  const webgl2 = await run("!!document.createElement('canvas').getContext('webgl2')");
+  const apart = await run(`(async () => {
+    const [a, b] = await Promise.all(${JSON.stringify([usual, await picture()])}.map(async (data) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const g = canvas.getContext('2d');
+      g.drawImage(image, 0, 0);
+      return g.getImageData(0, 0, canvas.width, canvas.height).data;
+    }));
+    let sum = 0, lit = 0;
+    for (let i = 0; i < a.length; i++) { sum += Math.abs(a[i] - b[i]); if (i % 4 !== 3 && b[i] > 100) lit++; }
+    return { mean: sum / a.length, lit };
+  })()`);
+  return { none, webgl2, ...apart };
 }
 
 // Report what is wrong with a visit.
-function judge({ slider, readOut, saves, errors, requests }) {
+function judge({ slider, readOut, saves, gpu, errors, requests }) {
   if (!slider || readOut !== `${slider}ms`) {
     fail(
       `the page's script did not run to the end of its set-up: #moveMsVal reads "${readOut ?? ''}", expected "${slider ?? '?'}ms". ` +
@@ -204,12 +251,21 @@ function judge({ slider, readOut, saves, errors, requests }) {
         'A second function of the same name in the same scope silently replaces the first; if the button changed its id, update SAVES in build/smoke.mjs',
     );
   }
+  if (gpu && gpu.none === gpu.webgl2) {
+    fail(
+      gpu.webgl2
+        ? 'the GPU renderer says it is not available, though this Chrome has WebGL2. A shader may not build: call Gpu.on(canvas) in the console, and fix <script id="gpu-figure"> in index.html'
+        : 'this Chrome has no WebGL2, and the page does not say so: startGpu() in index.html must show #gpuNone',
+    );
+  } else if (gpu && (gpu.mean > GPU_APART || gpu.lit < 100)) {
+    fail(`the two renderers draw different pictures (${gpu.mean.toFixed(2)} of 255 apart on average, at most ${GPU_APART}; ${gpu.lit} bright values). What draw() paints, <script id="gpu-figure"> must paint too`);
+  }
   if (errors.length) fail(`the console holds ${errors.length} error(s); fix each in index.html:\n  ${errors.join('\n  ')}`);
   if (requests.length) {
     fail(`the page asked for ${requests.length} address(es) outside itself; embed each in index.html, or take it out:\n  ${requests.join('\n  ')}`);
   }
   if (!process.exitCode) {
-    console.log(`[smoke] ok — the page runs (move time reads ${readOut}), its ${saves.length} Save buttons each made a file, no console error, no request`);
+    console.log(`[smoke] ok — the page runs (move time reads ${readOut}), its ${saves.length} Save buttons each made a file, ${gpu.webgl2 ? `the GPU renderer draws the same picture (${gpu.mean.toFixed(2)} of 255 apart)` : 'the GPU renderer says it has no WebGL2'}, no console error, no request`);
   }
 }
 
