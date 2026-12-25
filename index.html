@@ -90,6 +90,8 @@
   .btnrow{display:flex; gap:8px; margin-top:4px}
   .btnrow .btn{flex:1}
   .note{margin:10px 0 0; font-size:12px; color:var(--muted)}
+  .note strong{font-weight:500; color:var(--text)}
+  .btnrow + .btnrow{margin-top:8px}
 
   .bar{height:6px; border-radius:999px; background:var(--hair); overflow:hidden; margin:12px 0 8px}
   .bar i{display:block; height:100%; width:var(--done,0); background:var(--accent)}
@@ -366,6 +368,14 @@ var Link = (function () {
         </div>
       </div>
       <p class="note" id="expStatus">Renders one full cycle to an animated .webp that loops seamlessly. 60 fps is the compatibility sweet spot: most viewers clamp frame delays under ~10ms, so 120 fps files can play in slow motion.</p>
+      <div class="btnrow">
+        <button class="btn" id="saveMoving" aria-describedby="saveNote">Save moving SVG</button>
+      </div>
+      <div class="btnrow">
+        <button class="btn" id="saveStill" aria-describedby="saveNote">Save still SVG</button>
+        <button class="btn" id="savePng" aria-describedby="saveNote">Save PNG</button>
+      </div>
+      <p class="note" id="saveNote"><strong id="noteWait" hidden>These wait for the export to finish or be cancelled. </strong>The moving SVG is the whole lap, sharp at any size, for web pages. The still SVG and the PNG are this moment; the PNG takes the size above.<strong id="noteLeft" hidden></strong><strong id="noteSlow" hidden> With more than 16 points the moving SVG plays unevenly in many browsers.</strong></p>
     </div>
 
     <div class="group">
@@ -582,6 +592,193 @@ var Lap = (function () {
 })();
 </script>
 
+<script id="figure">
+/* The figure: the hues and the radius that the stage and the files share, and the figure
+   written out as SVG text. c is the settings, a moment is one of Lap's, and side is the
+   length of the square's side in the stage's pixels, so that lines, points and glow keep
+   their proportions. Functions of their arguments: nothing here touches the page.
+   `pnpm check` tests it (build/svg-test.mjs). */
+var Figure = (function () {
+  'use strict';
+
+  // Each point keeps one hue through the lap, spread for the most points there will be.
+  function pointHue(k, c) {
+    return (c.baseHue + k * 360 / Math.max(1, c.maxN)) % 360;
+  }
+  function midHue(h1, h2) {
+    var d = ((h2 - h1 + 540) % 360) - 180;
+    return h1 + d / 2;
+  }
+  // A stage smaller than the margins has no room for the circle, and a radius is never negative.
+  function radiusOf(w, h, c) {
+    return Math.max(0, Math.min(w, h) / 2 - Math.max(26, c.lineGlow + 14));
+  }
+
+  function num(v, places) { return String(Number(v.toFixed(places))); }
+  function escapeXml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  // hsl(h, 85%, 60%), the stage's color for a hue, in the form every SVG editor reads.
+  function hexOf(h) {
+    h = ((h % 360) + 360) % 360;
+    return '#' + [0, 8, 4].map(function (n) {
+      var k = (n + h / 30) % 12;
+      return ('0' + Math.round(255 * (0.6 - 0.34 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16)).slice(-2);
+    }).join('');
+  }
+
+  // The file around the figure, in draw()'s order: ground, circle, the chords' glow, the
+  // chords, the points. at says where n points and their chords go: chord(i, j) and dot(k)
+  // give an element without its paint, across(i, j) the ends a chord's gradient runs between,
+  // and cap is how a line ends.
+  function sheet(c, side, title, source, style, n, at) {
+    var blend = c.multiOn && c.blendLines, half = num(-side / 2, 2), i, j;
+    var box = 'x="' + half + '" y="' + half + '" width="' + side + '" height="' + side + '"';
+    var defs = '', glow = '', chords = '', dots = '';
+    function blur(id, reach) {  // a shadow of 14 is a blur of 7
+      return '<filter id="' + id + '" filterUnits="userSpaceOnUse" ' + box + ' color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="' + num(reach / 2, 2) + '"/></filter>';
+    }
+    for (i = 0; i < n; i++)
+      for (j = i + 1; j < n; j++) {
+        if (!blend) { chords += at.chord(i, j) + '/>'; continue; }
+        var h1 = pointHue(i, c), h2 = pointHue(j, c), mid = hexOf(midHue(h1, h2)), id = 'c' + i + '-' + j;
+        defs += '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" ' + at.across(i, j) + '><stop stop-color="' + hexOf(h1) +
+          '"/><stop offset=".5" stop-color="' + mid + '"/><stop offset="1" stop-color="' + hexOf(h2) + '"/></linearGradient>';
+        if (c.lineGlow > 0) glow += at.chord(i, j) + ' stroke="' + mid + '"/>';
+        chords += at.chord(i, j) + ' stroke="url(#' + id + ')"/>';
+      }
+    for (i = 0; i < n; i++) dots += at.dot(i) + ' r="' + num(c.dotSize, 2) + '" fill="' + (c.multiOn ? hexOf(pointHue(i, c)) : c.dotColor) + '"/>';
+    if (c.lineGlow > 0 && n > 1) defs += blur('line-glow', c.lineGlow);
+    if (c.dotGlow > 0 && c.dotSize > 0) defs += blur('dot-glow', c.dotGlow);
+
+    // Blended chords add up where they cross. Chords of one color are one stroke, which
+    // doesn't, so there the opacity is the whole group's.
+    var paint = 'stroke-width="' + num(c.lineW, 2) + '" stroke-linecap="' + at.cap + '" ' +
+      (blend ? 'stroke-opacity' : 'stroke="' + c.lineColor + '" opacity') + '="' + num(c.lineAlpha, 2) + '"';
+    var out = '<svg xmlns="http://www.w3.org/2000/svg" width="' + side + '" height="' + side + '" viewBox="' + half + ' ' + half + ' ' + side + ' ' + side + '" role="img">' +
+      '<title>' + escapeXml(title) + '</title><metadata>' + escapeXml(source) + '</metadata>' +
+      // Between CDATA marks, since "<number>" in a style is a tag to an XML reader.
+      (style ? '<style><![CDATA[' + style + ']]></style>' : '') +
+      (defs ? '<defs>' + defs + '</defs>' : '') +
+      '<rect ' + box + ' fill="' + c.bg + '"/>';
+    if (c.ringAlpha > 0) out += '<circle r="' + num(radiusOf(side, side, c), 2) + '" fill="none" stroke="' + c.lineColor + '" stroke-opacity="' + num(c.ringAlpha, 2) + '"/>';
+    out += '<g class="figure">';
+    if (n > 1) {
+      if (c.lineGlow > 0) out += '<g filter="url(#line-glow)"><g ' + paint + '>' + (blend ? glow : chords) + '</g></g>';
+      out += '<g ' + paint + '>' + chords + '</g>';
+    }
+    if (c.dotSize > 0) {
+      if (c.dotGlow > 0) out += '<g filter="url(#dot-glow)">' + dots + '</g>';
+      out += '<g>' + dots + '</g>';
+    }
+    return out + '</g></svg>\n';
+  }
+
+  function points(n) { return n + (n === 1 ? ' point' : ' points'); }
+
+  // One moment, as plain lines and circles.
+  function still(c, moment, side, source) {
+    var r = radiusOf(side, side, c), last = moment.newest;
+    var at = moment.angles.map(function (a) {
+      var rad = (a - 90) * Math.PI / 180;
+      return [num(r * Math.cos(rad), 2), num(r * Math.sin(rad), 2)];
+    });
+    function ends(i, j) { return 'x1="' + at[i][0] + '" y1="' + at[i][1] + '" x2="' + at[j][0] + '" y2="' + at[j][1] + '"'; }
+    function faded(k) { return k === last ? ' opacity="' + num(moment.fade, 3) + '"' : ''; }
+    return sheet(c, side, 'The complete graph on ' + points(at.length), source, '', at.length, {
+      cap: 'round',
+      chord: function (i, j) { return '<line ' + ends(i, j) + faded(j); },
+      across: ends,
+      dot: function (k) { return '<circle cx="' + at[k][0] + '" cy="' + at[k][1] + '"' + faded(k); }
+    });
+  }
+
+  // How a value goes from one end of a step to the other, as a CSS easing: straight lines
+  // between the fewest points that keep within a thousandth of it.
+  function easingOf(valueAt, ms) {
+    var N = 400, v = [], i, j, m, to, texts = [];
+    var from = valueAt(0), span = valueAt(ms) - from;
+    if (!span) return '';
+    for (i = 0; i <= N; i++) v.push((valueAt(ms * i / N) - from) / span);
+    function straight(a, b) {
+      for (m = a + 1; m < b; m++) if (Math.abs(v[m] - (v[a] + (v[b] - v[a]) * (m - a) / (b - a))) > 0.001) return false;
+      return true;
+    }
+    for (i = 0; i < N; i = to) {
+      texts.push(num(v[i], 4) + (i ? ' ' + num(100 * i / N, 2) + '%' : ''));
+      for (to = i + 1, j = i + 2; j <= N && straight(i, j); j++) to = j;
+    }
+    return texts.length > 1 ? ';animation-timing-function:linear(' + texts.join(',') + ',1)' : '';
+  }
+
+  // The lap as three tracks of keyframes. At any moment the figure is four numbers:
+  //   --s  the angle between neighbors, so that point k stands at k times it;
+  //   --a  the angle of the newest point, which has a way of its own;
+  //   --n  the number of the last point that --s places (points count from 0);
+  //   --c  how many points show, with the newest one's fade as its fraction.
+  // Every value is Lap's, asked for at the ends of each step and along it.
+  function tracks(c, lap) {
+    var place = [], count = [], order = [], easings = {}, n = null, shown = null;
+    var gap = lap.ms * 1e-5;  // a jump is two keyframes this far apart
+    function look(step, at) {
+      var m = Lap.momentIn(c, step, at), len = m.angles.length, settled = m.newest < 0 ? len : len - 1;
+      return { s: settled > 1 ? '--s:' + num(m.angles[1], 4) + ';' : '', a: m.angles[len - 1], c: m.newest < 0 ? len : len - 1 + m.fade, settled: settled };
+    }
+    function easing(step, key) {
+      var id = step.phase + key;
+      if (!(id in easings)) easings[id] = step.phase === 'hold' ? '' : easingOf(function (at) { return look(step, at)[key]; }, step.ms);
+      return easings[id];
+    }
+    function placed(l) { return l.s + '--a:' + num(l.a, 4); }
+    lap.steps.filter(function (step) { return step.ms > 0; }).forEach(function (step, i, steps) {
+      var from = look(step, 0), to = look(step, step.ms), end = step.t + step.ms, last = i === steps.length - 1;
+      if (n === null) n = from.settled - 1;
+      if (step.phase !== 'hold') n = from.settled - 1;
+      if (!order.length || order[order.length - 1][1] !== '--n:' + n) order.push([step.t, '--n:' + n]);
+      place.push([step.t, placed(from) + easing(step, 'a')]);
+      if (shown !== null && Math.abs(shown - from.c) > 1e-6) count.push([step.t - gap, '--c:' + num(shown, 4)]);
+      count.push([step.t, '--c:' + num(from.c, 4) + easing(step, 'c')]);
+      shown = to.c;
+      if (last) { place.push([end, placed(to)]); count.push([end, '--c:' + num(shown, 4)]); }
+    });
+    return { place: place, count: count, order: order };
+  }
+
+  // The whole lap, moved by its own stylesheet: no script, so it moves wherever a browser
+  // shows the file, as a page or as a picture. A chord is one line as long as the circle is
+  // wide, lying across its top, which the four numbers turn, lower and shorten. It is never
+  // stretched: some browsers stretch a line's soft edge with it, into a streak past its end.
+  function moving(c, side, source) {
+    var lap = Lap.of(c), hi = Lap.hiOf(c), lo = lap.steps.reduce(function (a, s) { return Math.min(a, s.n); }, hi);
+    var r = num(radiusOf(side, side, c), 2), t = tracks(c, lap), names = ['place', 'count', 'order'];
+    function keyframes(name) {
+      return '@keyframes ' + name + '{' + t[name].map(function (k) { return num(100 * k[0] / lap.ms, 5) + '%{' + k[1] + '}'; }).join('') + '}';
+    }
+    var style = ['s', 'a', 'n', 'c'].map(function (v) { return '@property --' + v + '{syntax:"<number>";inherits:true;initial-value:0}'; }).join('') +
+      // Without the animation (less motion asked for, or one point alone): the complete figure.
+      '.figure{--s:' + num(360 / hi, 4) + ';--a:0;--n:' + (hi - 1) + ';--c:' + hi + '}' +
+      '.figure path,.figure circle{--new:clamp(0,var(--j) - var(--n),1);' +
+        '--q:calc((var(--j)*var(--s)*(1 - var(--new)) + var(--a)*var(--new))*1deg);opacity:clamp(0,var(--c) - var(--j),1)}' +
+      '.figure path{--p:calc(var(--i)*var(--s)*1deg);--h:calc((var(--q) - var(--p))/2);' +
+        'transform:rotate(calc((var(--p) + var(--q))/2)) translateY(calc(-' + r + 'px*cos(var(--h)))) scaleX(sin(var(--h)))}' +
+      '.figure circle{transform:rotate(var(--q)) translateY(-' + r + 'px)}';
+    if (lap.steps.length > 1) {
+      var run = num(lap.ms, 2) + 'ms ' + (lap.loops ? 'infinite' : 'both');
+      style += names.map(keyframes).join('') + '@media (prefers-reduced-motion:no-preference){.figure{animation:' +
+        'place ' + run + ' linear,count ' + run + ' linear,order ' + run + ' step-end}}';
+    }
+    var title = lap.steps.length > 1 ? 'The complete graph, growing from ' + lo + ' to ' + points(hi) : 'The complete graph on ' + points(hi);
+    return sheet(c, side, title, source, style, hi, {
+      cap: 'butt',  // a round end would be squeezed with its line
+      chord: function (i, j) { return '<path d="M-' + r + ' 0H' + r + '" style="--i:' + i + ';--j:' + j + '"'; },
+      across: function () { return 'x1="-' + r + '" x2="' + r + '"'; },
+      dot: function (k) { return '<circle style="--j:' + k + '"'; }
+    });
+  }
+
+  return { pointHue: pointHue, midHue: midHue, radiusOf: radiusOf, still: still, moving: moving };
+})();
+</script>
+
 <script>
 (function () {
   'use strict';
@@ -626,17 +823,11 @@ var Lap = (function () {
     return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
   }
 
-  function pointHue(k, c) {
-    return (c.baseHue + k * 360 / Math.max(1, c.maxN)) % 360;
-  }
+  var pointHue = Figure.pointHue, midHue = Figure.midHue;
   function hslColor(h) {
     return 'hsl(' + (((h % 360) + 360) % 360).toFixed(1) + ', 85%, 60%)';
   }
   function pointColor(k, c) { return hslColor(pointHue(k, c)); }
-  function midHue(h1, h2) {
-    var d = ((h2 - h1 + 540) % 360) - 180;
-    return h1 + d / 2;
-  }
 
   // The glow of the blended chords, in one pass: each chord in its glow's color on a
   // layer, and the layer drawn once, blurred. A shadow for each chord is a blur for
@@ -673,8 +864,7 @@ var Lap = (function () {
 
     var cx = w / 2, cy = h / 2;
     var px = g.getTransform().a;  // shadowBlur ignores the transform: a glow of 14px needs 28 at pixel ratio 2
-    // A stage smaller than the margins has no room for the circle; arc() refuses a negative radius.
-    var r = Math.max(0, Math.min(w, h) / 2 - Math.max(26, c.lineGlow + 14));
+    var r = Figure.radiusOf(w, h, c);
 
     if (c.ringAlpha > 0) {
       g.beginPath();
@@ -916,7 +1106,36 @@ var Lap = (function () {
     // Greyed out for the pointer, the keyboard and a screen reader alike.
     document.querySelectorAll('.panel .group:not(.export-group)').forEach(function (g) { g.inert = on; });
     expBtn.disabled = on;
+    ['saveMoving', 'saveStill', 'savePng'].forEach(function (id) { $(id).disabled = on; });
+    $('noteWait').hidden = !on;
     expProg.hidden = !on;
+  }
+
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+  function sizeText(bytes) {
+    var mb = bytes / 1048576;
+    return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+  }
+
+  // A square canvas of size pixels that shows a moment as every exported picture does. The
+  // file is the stage's own square, enlarged or reduced: lines, dots, glow and margin keep
+  // their proportions, and at the stage's size they are its pixels.
+  function squareSide() { return Math.min(W, H) || 768; }
+  function squareCanvas(size, c) {
+    var canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    var g = canvas.getContext('2d'), side = squareSide(), scale = size / side;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    return { canvas: canvas, show: function (moment) { draw(g, side, side, moment, c, true); } };
   }
 
   // One export at a time: taken before the first wait, given back however it ends.
@@ -942,18 +1161,10 @@ var Lap = (function () {
     var size = parseInt(document.getElementById('expSize').value, 10);
     var frameMs = 1000 / fps;
 
-    var ec = document.createElement('canvas');
-    ec.width = size; ec.height = size;
-    var eg = ec.getContext('2d');
+    var square = squareCanvas(size, c);
 
-    // The file is the stage's own square, enlarged or reduced: lines, dots, glow and
-    // margin keep their proportions, and at the stage's size they are its pixels.
-    var side = Math.min(W, H) || size;
-    var scale = size / side;
-    eg.setTransform(scale, 0, 0, scale, 0, 0);
-
-    draw(eg, side, side, Lap.at(c, Lap.of(c), 0), c, true);
-    var probe = await toBlobAsync(ec, 'image/webp', 0.92);
+    square.show(Lap.at(c, Lap.of(c), 0));
+    var probe = await toBlobAsync(square.canvas, 'image/webp', 0.92);
     if (!probe || probe.type !== 'image/webp') {
       setStatus('This browser cannot encode WebP frames. Use a Chromium browser such as Chrome or Edge.');
       return;
@@ -970,8 +1181,8 @@ var Lap = (function () {
     var acc = 0, i = 0, failed = false;
 
     while (i < totalFrames && !cancelExport) {
-      draw(eg, side, side, Lap.momentIn(c, lapFrames[i].step, lapFrames[i].at), c, true);
-      var bl = await toBlobAsync(ec, 'image/webp', 0.92);
+      square.show(Lap.momentIn(c, lapFrames[i].step, lapFrames[i].at));
+      var bl = await toBlobAsync(square.canvas, 'image/webp', 0.92);
       if (!bl) { failed = true; break; }
       var fr = extractWebPFrame(await bl.arrayBuffer());
       if (!fr) { failed = true; break; }
@@ -996,20 +1207,55 @@ var Lap = (function () {
       setStatus('Export failed while encoding frames.');
     } else {
       var blob = muxAnimatedWebP(frames, durs, size, size, hasAlpha);
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = 'kn-bloom-' + fps + 'fps-' + size + 'px.webp';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-      var mb = blob.size / 1048576;
-      setStatus('Saved ' + frames.length + ' frames, ' +
-        (mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(blob.size / 1024) + ' KB') +
-        ', ' + (frames.length / fps).toFixed(1) + 's loop.' +
+      download(blob, 'kn-bloom-' + fps + 'fps-' + size + 'px.webp');
+      setStatus('Saved ' + frames.length + ' frames, ' + sizeText(blob.size) + ', ' + (frames.length / fps).toFixed(1) + 's loop.' +
         (fps > 60 ? ' Heads up: many viewers clamp frame delays under ~10ms, so this file may play slower than intended.' : ''));
     }
+  }
+
+  // The files that are ready at once: the lap as a moving SVG, and the moment on the stage
+  // as a still one or a PNG.
+  // A file outlives the page's defaults, so its link always says v1.
+  function lookLink() {
+    return document.querySelector('link[rel=canonical]').href + '#' + (Link.write(cfg, Link.V1, null) || 'v1');
+  }
+  function momentName() { return 'kn-bloom-' + shown.angles.length + (shown.angles.length === 1 ? '-point' : '-points'); }
+  async function saveFile(make) {
+    if (exporting) return;
+    try {
+      var file = await make();
+      if (!file.blob) throw new Error('the browser made no picture');
+      download(file.blob, file.name);
+      setStatus('Saved ' + file.name + ', ' + sizeText(file.blob.size) + '.' + (file.more || ''));
+    } catch (e) {
+      setStatus('Not saved (' + (e && e.message || e) + ').');
+    }
+  }
+  function svgBlob(text) { return new Blob([text], { type: 'image/svg+xml' }); }
+  $('saveMoving').addEventListener('click', function () {
+    saveFile(function () {
+      var lap = Lap.of(cfg);
+      return { blob: svgBlob(Figure.moving(cfg, squareSide(), lookLink())), name: 'kn-bloom-lap.svg',
+               more: ' One lap, ' + (lap.ms / 1000).toFixed(1) + 's' + (lap.loops ? ', looping.' : '.') };
+    });
+  });
+  $('saveStill').addEventListener('click', function () {
+    saveFile(function () { return { blob: svgBlob(Figure.still(cfg, shown, squareSide(), lookLink())), name: momentName() + '.svg' }; });
+  });
+  $('savePng').addEventListener('click', function () {
+    saveFile(async function () {
+      var size = parseInt($('expSize').value, 10), square = squareCanvas(size, cfg), name = momentName();
+      square.show(shown);
+      return { blob: await toBlobAsync(square.canvas, 'image/png'), name: name + '-' + size + 'px.png' };
+    });
+  });
+
+  // What the SVG files can't show of this look, said before one is saved.
+  function noteSaving() {
+    var left = [cfg.showCount && 'the point count', cfg.highlightNew && 'the newest point\u2019s mark'].filter(Boolean);
+    $('noteLeft').hidden = !left.length;
+    $('noteLeft').textContent = left.length ? ' The SVGs leave out ' + left.join(' and ') + '; the PNG and the WebP show ' + (left.length > 1 ? 'them.' : 'it.') : '';
+    $('noteSlow').hidden = Lap.hiOf(cfg) < 17;
   }
 
   expBtn.addEventListener('click', function () { doExport(); });
@@ -1079,6 +1325,7 @@ var Lap = (function () {
   function choose(key) {
     chosen[key] = true;
     stale = true;
+    noteSaving();
     // The first change to a link's look makes that look the person's own. It is written at
     // once, or a reload right after would show the link again.
     if (ownChoices && key in cfg) {
@@ -1218,6 +1465,7 @@ var Lap = (function () {
       else if (mover === 'dir') { cfg.seamDir = parseInt(dirEl.value, 10); choose('seamDir'); }
       else { choose('minN'); choose('maxN'); }  // either can push the other
       apply(mover);
+      noteSaving();
     }
     function apply(mover) {
       var lo = Math.round(parseFloat(minEl.value));
@@ -1306,6 +1554,7 @@ var Lap = (function () {
   }
   $('easing').addEventListener('change', syncElasticRows);
   readers.push(syncElasticRows);
+  readers.push(noteSaving);
 
   readControls();
   usual = Object.assign({}, cfg);
