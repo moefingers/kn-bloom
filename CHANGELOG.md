@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The figure alone.** `view=stage` in a link fills the window with the figure and shows no controls, to embed it or to use it as a wallpaper. `Esc` leads to the whole page.
 - **Save moving SVG.** The whole lap in one small file that stays sharp at any size and moves in a web page or an `<img>`, with no script.
 - **Save still SVG and Save PNG.** The moment on the stage, as lines to edit or print, or as a picture at the export's size.
-- **An SVG at an address.** `https://kn-bloom.vercel.app/lap.svg?v1&maxN=12` answers with the moving SVG of that look, for an `<img>` anywhere. What follows `lap.svg?` is what follows `#` in a look's link.
+- **An SVG at an address.** `https://kn-bloom.recanon.com/lap.svg?v1&maxN=12` answers with the moving SVG of that look, for an `<img>` anywhere. What follows `lap.svg?` is what follows `#` in a look's link.
+- **A home of its own.** The page is at https://kn-bloom.recanon.com/.
 - **Link previews.** The page has a description, a canonical address and Open Graph tags, so a shared link shows a title and a summary.
 
 ## [1.2.0] — 2026-12-23

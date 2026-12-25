@@ -6,7 +6,7 @@ Points materialize one by one on a circle, and every pair is joined by a chord �
 
 The built page (the live site, and `kn-bloom.html` on each [release](https://github.com/moefingers/kn-bloom/releases)) has its fonts embedded and makes no network request, so it runs offline. The source `index.html` in this repository loads its two font families from Google Fonts, and falls back to system fonts without a connection.
 
-**Live:** https://moefingers.github.io/kn-bloom/
+**Live:** https://kn-bloom.recanon.com/
 
 ## At a glance
 
@@ -39,7 +39,7 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 The address bar is a link to the look on the stage. Copy it, and whoever opens it sees the same figure:
 
 ```
-https://moefingers.github.io/kn-bloom/#v1&maxN=12&easing=linear
+https://kn-bloom.recanon.com/#v1&maxN=12&easing=linear
 ```
 
 - `v1` is the format. After it come only the settings that differ from the format's own defaults, by the names of the controls' `id`s (`bg` for the background): numbers as the sliders have them, opacities in percent, colours as `ff8a3d`, switches as `1` or `0`, `seamDir` as `up` or `down`. The usual look has no text at all. The export's frame rate and size are not part of a look.
@@ -51,7 +51,7 @@ https://moefingers.github.io/kn-bloom/#v1&maxN=12&easing=linear
 **The figure alone.** Add `view=stage` for the figure filling the window, with no controls, to embed or to use as a wallpaper:
 
 ```html
-<iframe src="https://moefingers.github.io/kn-bloom/#v1&maxN=9&view=stage" title="An animated complete graph" width="600" height="600"></iframe>
+<iframe src="https://kn-bloom.recanon.com/#v1&maxN=9&view=stage" title="An animated complete graph" width="600" height="600"></iframe>
 ```
 
 `Esc` leads from there to the whole page. For someone who asks their system for less motion, the figure stands still, complete.
@@ -77,7 +77,7 @@ https://moefingers.github.io/kn-bloom/#v1&maxN=12&easing=linear
 The moving SVG of any look is also served, with nothing to save or upload first:
 
 ```html
-<img src="https://kn-bloom.vercel.app/lap.svg?v1&maxN=12&easing=linear" alt="The complete graph, growing from 1 to 12 points" width="600">
+<img src="https://kn-bloom.recanon.com/lap.svg?v1&maxN=12&easing=linear" alt="The complete graph, growing from 1 to 12 points" width="600">
 ```
 
 - **The address.** Take a look's link and put what follows its `#` after `lap.svg?`. `lap.svg` alone is the usual look. Settings are checked as a link's are; an address whose text doesn't start with `v1` is refused, with a line that says so.
@@ -127,9 +127,12 @@ There is no ESLint and no test runner; these are deliberately the smallest gates
 
 ## Deployment
 
-Built, checked, smoke-tested and deployed automatically to GitHub Pages via Actions on push to `shepherd` (`.github/workflows/deploy.yml`). The Pages source must be set to **GitHub Actions** in the repository settings. The husky hooks check each commit: pre-commit runs the check on the staged page (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
+A push to `shepherd` deploys twice:
 
-The served SVG is a Vercel project of its own, `kn-bloom`. It is deployed by hand with `vercel deploy --prod` from a clean checkout of `shepherd`; do that after a change to `index.html`'s `link`, `lap` or `figure` script, to `api/`, or to `build/served-svg.mjs`.
+- **https://kn-bloom.recanon.com/**, on Vercel (`vercel.json`): the check, the build, and the function that answers `/lap.svg`. A pull request gets a preview of its own.
+- **https://moefingers.github.io/kn-bloom/**, on GitHub Pages (`.github/workflows/deploy.yml`): the same page, checked, built and smoke-tested. The Pages source must be set to **GitHub Actions** in the repository settings.
+
+The husky hooks check each commit: pre-commit runs the check on the staged page (skipped when only docs, images or hooks are staged — see `.husky/lib/non-code-paths.sh`), and commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## Releasing
 
