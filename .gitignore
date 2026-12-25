@@ -1,6 +1,7 @@
 node_modules
 dist
 *.local
+.vercel
 
 # Local notes, never committed.
 /CONTEXT/agents/

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "mkdir -p dist",
+  "outputDirectory": "dist",
+  "functions": { "api/lap.mjs": { "includeFiles": "index.html", "maxDuration": 10 } },
+  "rewrites": [{ "source": "/lap.svg", "destination": "/api/lap" }],
+  "redirects": [{ "source": "/", "destination": "https://moefingers.github.io/kn-bloom/", "permanent": false }]
+}

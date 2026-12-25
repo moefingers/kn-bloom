@@ -2,7 +2,7 @@
 //
 // The app runs straight from file:// too. This exists for DevTools
 // workflows that want an http origin (device emulation, the Network
-// panel) and for a stable URL. No caching, no dependencies. It answers
+// panel), for a stable URL, and to answer /lap.svg as the host does. No caching, no dependencies. It answers
 // this machine only (127.0.0.1), and never serves .git or any other
 // dot-file or dot-folder. Run with `pnpm dev`; PORT overrides the
 // default 5173.
@@ -12,6 +12,7 @@ import { realpathSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { svgServer } from './served-svg.mjs';
 
 const ROOT = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
 const HOST = '127.0.0.1';
@@ -65,6 +66,10 @@ async function fileFor(path) {
 async function answer(url) {
   const path = pathOf(url);
   if (path === null) return [400, TYPES['.txt'], 'bad request'];
+  if (path === '/lap.svg') {
+    const { status, headers, body } = svgServer(await readFile(resolve(ROOT, 'index.html'), 'utf8'))(new URL(url, `http://${HOST}`).search);
+    return [status, headers['Content-Type'], body, headers];
+  }
   const file = await fileFor(path);
   const body = file && (await readFile(file).catch(() => null));
   if (!body) return [404, TYPES['.txt'], 'not found'];
@@ -72,6 +77,6 @@ async function answer(url) {
 }
 
 createServer(async (req, res) => {
-  const [status, type, body] = await answer(req.url ?? '/');
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body);
+  const [status, type, body, headers] = await answer(req.url ?? '/');
+  res.writeHead(status, { ...headers, 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body);
 }).listen(PORT, HOST, () => console.log(`[dev] serving ${ROOT} at http://${HOST}:${PORT}/`));
