@@ -7,12 +7,15 @@
 //      markup, shows the slider's value;
 //   2. the console holds no error, and no exception went uncaught;
 //   3. the page asked for nothing beyond itself (data: and blob:
-//      addresses stay inside the file).
+//      addresses stay inside the file);
+//   4. each Save button makes a file: pressed, it hands the browser a
+//      download, and the status line says "Saved" with that file's name.
 //
-// What it does not see: how the animation looks, the exporter, the
-// presentation mode, or anything that goes wrong after the first second
-// and a half. A preconnect hint is not a request, so it isn't seen
-// either; the build refuses those.
+// What it does not see: how the animation looks, what a saved file
+// holds, the WebP exporter, the presentation mode, or anything that goes
+// wrong more than a second and a half after the last press. A preconnect
+// hint is not a request, so it isn't seen either; the build refuses
+// those.
 //
 // Zero dependencies: Chrome is driven over its DevTools protocol on a
 // pipe. It is found through CHROME_PATH, else in the usual places.
@@ -29,8 +32,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = resolve(process.argv[2] ?? join(ROOT, 'dist', 'index.html'));
 const START_MS = 15_000; // for the page's script to fill the read-out
+const SAVE_MS = 5_000; // for a pressed Save button to make its file
 const WATCH_MS = 1_500; // then, for late errors and requests
 const LIMIT_MS = 90_000; // for the whole run, a slow Chrome start included
+const SAVES = ['saveMoving', 'saveStill', 'savePng']; // the Save buttons, by id
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -118,12 +123,15 @@ function launch(chromePath, profile) {
   };
 }
 
-// Load the page and gather what it did.
-async function visit(chrome, address) {
+// Load the page and gather what it did. What it saves goes into folder.
+async function visit(chrome, address, folder) {
   const errors = [];
   const requests = [];
+  const downloads = [];
   chrome.listen(({ method, params }) => {
-    if (method === 'Runtime.exceptionThrown') {
+    if (method === 'Browser.downloadWillBegin') {
+      downloads.push(params.suggestedFilename);
+    } else if (method === 'Runtime.exceptionThrown') {
       const e = params.exceptionDetails;
       errors.push(`${e.exception?.description ?? e.text} (line ${e.lineNumber + 1} of the built page)`);
     } else if (method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(params.type)) {
@@ -141,6 +149,7 @@ async function visit(chrome, address) {
   const { sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => chrome.send(method, params, sessionId);
   for (const domain of ['Runtime', 'Log', 'Network', 'Page']) await send(`${domain}.enable`);
+  await chrome.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: folder, eventsEnabled: true });
 
   const { errorText } = await send('Page.navigate', { url: address });
   if (errorText) throw new Error(`Chrome could not open ${address}: ${errorText}`);
@@ -156,25 +165,52 @@ async function visit(chrome, address) {
     if (readOut) break;
     await wait(100);
   } while (Date.now() < deadline && errors.length === 0);
+
+  // Press each Save button as a person would, and wait for its file and its word.
+  const saves = [];
+  for (const id of readOut ? SAVES : []) {
+    const before = downloads.length;
+    const press = `document.getElementById(${JSON.stringify(id)})?.click()`;
+    await send('Runtime.evaluate', { expression: press, userGesture: true }).catch(() => {});
+    const until = Date.now() + SAVE_MS;
+    let said = '';
+    do {
+      await wait(100);
+      const reading = { expression: `document.getElementById('expStatus')?.textContent`, returnByValue: true };
+      const { result } = await send('Runtime.evaluate', reading).catch(() => ({}));
+      said = result?.value ?? '';
+    } while (Date.now() < until && !(downloads.length > before && said.includes(downloads[before])));
+    saves.push({ id, said, file: downloads[before] });
+  }
   await wait(WATCH_MS);
 
   // The first request is the page itself.
-  return { slider, readOut, errors, requests: requests.slice(1) };
+  return { slider, readOut, saves, errors, requests: requests.slice(1) };
 }
 
 // Report what is wrong with a visit.
-function judge({ slider, readOut, errors, requests }) {
+function judge({ slider, readOut, saves, errors, requests }) {
   if (!slider || readOut !== `${slider}ms`) {
     fail(
       `the page's script did not run to the end of its set-up: #moveMsVal reads "${readOut ?? ''}", expected "${slider ?? '?'}ms". ` +
         'If an error follows, fix that in index.html; if the control changed its name or format, update build/smoke.mjs',
     );
   }
+  for (const { id, said, file } of saves) {
+    if (file && said.startsWith('Saved ') && said.includes(file)) continue;
+    fail(
+      `pressing #${id} ${file ? `handed the browser ${file}, but the status line reads "${said}"` : `made no file (the status line reads "${said}")`}. ` +
+        'Look at its click handler in index.html: it must reach download() and setStatus(). ' +
+        'A second function of the same name in the same scope silently replaces the first; if the button changed its id, update SAVES in build/smoke.mjs',
+    );
+  }
   if (errors.length) fail(`the console holds ${errors.length} error(s); fix each in index.html:\n  ${errors.join('\n  ')}`);
   if (requests.length) {
     fail(`the page asked for ${requests.length} address(es) outside itself; embed each in index.html, or take it out:\n  ${requests.join('\n  ')}`);
   }
-  if (!process.exitCode) console.log(`[smoke] ok — the page runs (move time reads ${readOut}), no console error, no request`);
+  if (!process.exitCode) {
+    console.log(`[smoke] ok — the page runs (move time reads ${readOut}), its ${saves.length} Save buttons each made a file, no console error, no request`);
+  }
 }
 
 async function main() {
@@ -194,7 +230,7 @@ async function main() {
   const chrome = launch(chromePath, profile);
   const limit = setTimeout(() => chrome.child.kill('SIGKILL'), LIMIT_MS);
   try {
-    judge(await visit(chrome, pathToFileURL(PAGE).href));
+    judge(await visit(chrome, pathToFileURL(PAGE).href, profile));
   } catch (err) {
     fail(`${err.message}\n(the browser was ${chromePath})`);
   } finally {
