@@ -1,17 +1,19 @@
 // build/check.mjs — prove every inline <script> in index.html parses,
-// that the lap it works out is the right one, and that links keep their
-// look.
+// that the lap it works out is the right one, that links keep their look,
+// and that the SVG files it saves are harmless and right.
 //
 // The app is a few classic (non-module) scripts inside one HTML file: the
-// lap, the links, and the page around them. No compiler stands in front of
-// them, so a typo would ship as a blank stage. This is the pre-commit and
-// CI gate: a syntax error, a wrong lap or a broken link fails the commit.
+// lap, the links, the figure as SVG, and the page around them. No compiler
+// stands in front of them, so a typo would ship as a blank stage. This is
+// the pre-commit and CI gate: a syntax error, a wrong lap, a broken link or
+// a wrong file fails the commit.
 //
 // What this proves: the JavaScript parses, a module script as a module;
 // <script id="lap"> puts every point where lap-reference.mjs does
-// (lap-test.mjs); and <script id="link"> reads and writes looks as text
-// (link-test.mjs). What it does not prove: that the page around them runs. A
-// misspelt name or a missing element id passes here; `pnpm smoke` runs
+// (lap-test.mjs); <script id="link"> reads and writes looks as text
+// (link-test.mjs); and <script id="figure"> writes files that hold the
+// figure and nothing else (svg-test.mjs). What it does not prove: that the
+// page around them runs. A misspelt name or a missing element id passes here; `pnpm smoke` runs
 // the built page, and how it looks is settled in a browser (README,
 // "Verification").
 //
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
 import { testLap } from './lap-test.mjs';
 import { testLink } from './link-test.mjs';
+import { testSvg } from './svg-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = resolve(ROOT, 'index.html');
@@ -110,10 +113,10 @@ if (failed) {
 }
 
 const proved = [`${scripts.length} inline script(s) parse`];
-for (const [id, test] of [['lap', testLap], ['link', testLink]]) {
+for (const [id, test, file] of [['lap', testLap, 'lap-test'], ['link', testLink, 'link-test'], ['figure', testSvg, 'svg-test']]) {
   const script = scripts.find((s) => s.id === id);
   if (!script) {
-    console.error(`[check] FAILED: index.html has no <script id="${id}">, which build/${id}-test.mjs tests; give its script that id back`);
+    console.error(`[check] FAILED: index.html has no <script id="${id}">, which build/${file}.mjs tests; give its script that id back`);
     process.exit(1);
   }
   const { error, summary } = test(script.body, script.line - 1, html);

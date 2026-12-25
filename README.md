@@ -17,6 +17,7 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 - **Spectrum**: multi-colour points spread evenly around the hue wheel for the max count (so each point keeps its colour through the whole cycle), global hue rotation, blended chord gradients between neighbouring hues
 - **Stage**: background colour, guide-circle opacity
 - **Export**: one seamless cycle to an animated `.webp` — 30 / 60 / 120 fps, 128–1080 px square, cancelable, progress bar. The file is the stage's own square, enlarged or reduced, so it looks like what is on screen
+- **Save**: the whole lap as a moving SVG, or this moment as a still SVG or a PNG (see [SVG files](#svg-files))
 - **Presentation mode**: hides the controls so the stage fills the window (it does not switch the browser to full screen); `Esc` or the corner button exits
 - **Extras**: show point count, highlight the newest point
 - **Persistence**: every control in `localStorage`; *Defaults* clears it
@@ -55,6 +56,22 @@ https://moefingers.github.io/kn-bloom/#v1&maxN=12&easing=linear
 
 `Esc` leads from there to the whole page. For someone who asks their system for less motion, the figure stands still, complete.
 
+## SVG files
+
+**Save moving SVG** writes one lap as a single file of about 26 kB (3 kB gzipped) at the usual look. It loops as the page does, stays sharp at any size, and holds no script and no address to load from, so it moves in an `<img>` too:
+
+```html
+<img src="kn-bloom-lap.svg" alt="The complete graph, growing from 1 to 7 points" width="600">
+```
+
+- **How it moves.** At any moment the figure is four numbers: the angle between neighbours, the angle of the newest point, which point that is, and how many points show. The file's stylesheet animates those four, and places each chord from them with `sin()` and `cos()`. The keyframes are read off `Lap`, the function the stage and the export use.
+- **What shows it.** A browser with `@property`, `linear()` easings and CSS trigonometry (2024 or later). Photo viewers and drawing programs don't play it; for those, save the still one.
+- **Less motion.** Opened by itself, it stands still on the complete figure for someone who asks their system for less motion. In an `<img>` a browser may play it all the same, so give those readers the still file: `<picture><source media="(prefers-reduced-motion: reduce)" srcset="kn-bloom-7-points.svg"><img src="kn-bloom-lap.svg" alt="…"></picture>`.
+- **What it leaves out.** The point count and the newest point's mark; the page says so when either is on. Chords in the moving file end square, not round, which shows only on thick lines without points.
+- **Speed.** The more points, the more a browser has to place in every frame: with many, it plays unevenly.
+
+**Save still SVG** writes this moment as plain lines and circles, to edit or print. **Save PNG** writes the same frame the WebP export would hold, at the export's size. Each SVG holds a title and, in its `<metadata>`, the link to its look.
+
 ## Stack
 
 Vanilla HTML, CSS, and JavaScript. Canvas 2D. No framework, no bundler, no runtime dependencies. The only devDependency is `husky` (git hooks); the build is a Node script.
@@ -89,9 +106,9 @@ The built page embeds the latin subsets of [Space Grotesk](https://github.com/fl
 
 Each gate proves one thing; none of them proves the next.
 
-- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as link texts and reads them back, and reads hostile texts (`build/link-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
+- `pnpm check` (`build/check.mjs`) parses every inline `<script>`, then compares the page's `Lap` with a second, step-by-step working of the lap (`build/lap-reference.mjs`) over whole laps and many settings (`build/lap-test.mjs`). It also writes looks as link texts and reads them back, and reads hostile texts (`build/link-test.mjs`); and it reads the SVG files of several looks, works out their stylesheets and compares them with the same reference (`build/svg-test.mjs`). The pre-commit hook runs it on the staged `index.html`. **Proves:** the JavaScript is syntactically valid, a link keeps its look, an SVG file holds the figure and nothing that runs or loads, and the points stand, fade and grow as the reference says at every moment compared. **Does not prove:** the rest of the page does the right thing. To change the animation on purpose, make the change in both places.
 - `pnpm build` **proves:** the fonts are embedded, and no tag or style in the emitted file loads from another host. **Does not prove:** what its script does.
-- `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
+- `pnpm smoke` (`build/smoke.mjs`) opens `dist/index.html` from disk in headless Chrome, found through `CHROME_PATH` or in the usual places. **Proves:** the script runs, each Save button makes a file, the console holds no error, and the page makes no network request. **Does not prove:** it looks right. Without Chrome it is skipped, except in CI, where it fails.
 - Whether the animation, export, and presentation mode behave is settled only by opening `dist/index.html` in a browser — via `file://`, with DevTools' Network tab showing nothing but `data:` URIs — and watching it. Do that before cutting a release.
 
 There is no ESLint and no test runner; these are deliberately the smallest gates that stop a broken file from shipping, not a substitute for looking at it. A pull request into `shepherd` runs all three (`.github/workflows/check.yml`).
