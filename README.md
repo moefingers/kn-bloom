@@ -15,7 +15,7 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 - **Lines**: thickness, glow, opacity, colour — the line colour is also the UI accent, lightened where it would be too dark to read
 - **Points**: size, glow, colour
 - **Spectrum**: multi-colour points spread evenly around the hue wheel for the max count (so each point keeps its colour through the whole cycle), global hue rotation, blended chord gradients between neighbouring hues
-- **Stage**: background colour, guide-circle opacity, and a switch that draws it by WebGL2 on the graphics card
+- **Stage**: background colour, guide-circle opacity, and a switch between the graphics card (WebGL2) and the 2D canvas
 - **Export**: one seamless cycle to an animated `.webp` — 30 / 60 / 120 fps, 128–1080 px square, cancelable, progress bar. The file is the stage's own square, enlarged or reduced, so it looks like what is on screen
 - **Save**: the whole lap as a moving SVG, or this moment as a still SVG or a PNG (see [SVG files](#svg-files))
 - **Presentation mode**: hides the controls so the stage fills the window (it does not switch the browser to full screen); `Esc` or the corner button exits
@@ -26,9 +26,9 @@ The built page (the live site, and `kn-bloom.html` on each [release](https://git
 
 ## How it works
 
-**Engine** — the lap is a function of time (`<script id="lap">`, the page's first script): given the settings and a moment in milliseconds, `Lap` answers which points there are, where each stands, and how far the newest has faded and grown. It keeps nothing between calls and touches nothing on the page. A lap is a row of steps, `hold → spawn → move` on the way up and `hold → moveback → despawn` on the way down. A single `requestAnimationFrame` loop keeps the clock and the step under way, asks `Lap` for the picture and draws it, so a setting changed mid-step takes hold from where the animation is. Targets for *n* points are `k · 360 / n`; each formation glides its existing points to the new targets while the newest one materializes (or dissolves) with a configurable beat. A cycle is one lap from the seam back to it — back at the seam count, about to head off in the seam direction again, either still travelling that way or turning at an end — which is what the exporter counts and cuts on. Rendering is plain Canvas 2D at device pixel ratio, with glow via `shadowBlur`.
+**Engine** — the lap is a function of time (`<script id="lap">`, the page's first script): given the settings and a moment in milliseconds, `Lap` answers which points there are, where each stands, and how far the newest has faded and grown. It keeps nothing between calls and touches nothing on the page. A lap is a row of steps, `hold → spawn → move` on the way up and `hold → moveback → despawn` on the way down. A single `requestAnimationFrame` loop keeps the clock and the step under way, asks `Lap` for the picture and draws it, so a setting changed mid-step takes hold from where the animation is. Targets for *n* points are `k · 360 / n`; each formation glides its existing points to the new targets while the newest one materializes (or dissolves) with a configurable beat. A cycle is one lap from the seam back to it — back at the seam count, about to head off in the seam direction again, either still travelling that way or turning at an end — which is what the exporter counts and cuts on. The 2D renderer, `draw()`, is plain Canvas 2D at device pixel ratio, with glow via `shadowBlur`.
 
-**GPU renderer** — off by default, under *Stage*. `<script id="gpu-figure">` draws the same picture with WebGL2 on a canvas under the 2D one, which then holds only the point count. It is for the stage alone: exports and saved files are always drawn by `draw()`. The choice stays in the browser and is no part of a link. Where WebGL2 is missing, or the graphics card is lost, the 2D canvas draws and the panel says so.
+**GPU renderer** — on by default, with its switch under *Stage*. `<script id="gpu-figure">` draws the same picture with WebGL2 on a canvas under the 2D one, which then holds only the point count. It is for the stage alone: exports and saved files are always drawn by `draw()`. The choice stays in the browser and is no part of a link. Where WebGL2 is missing, or the graphics card is lost, the 2D canvas draws and the panel says so.
 
 **Spectrum** — hue for point *k* is `baseHue + k · 360 / maxN`; a chord between two coloured points is a linear gradient through the shorter arc between their hues (`midHue`), so blends never wrap the long way round the wheel.
 
@@ -88,7 +88,7 @@ The moving SVG of any look is also served, with nothing to save or upload first:
 
 ## Stack
 
-Vanilla HTML, CSS, and JavaScript. Canvas 2D, and WebGL2 by choice. No framework, no bundler, no runtime dependencies. The only devDependency is `husky` (git hooks); the build is a Node script.
+Vanilla HTML, CSS, and JavaScript. WebGL2 and Canvas 2D. No framework, no bundler, no runtime dependencies. The only devDependency is `husky` (git hooks); the build is a Node script.
 
 ## Development
 

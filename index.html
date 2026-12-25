@@ -338,7 +338,7 @@ var Link = (function () {
       <h2>Stage</h2>
       <div class="row"><label for="bgColor">Background</label><input autocomplete="off" type="color" id="bgColor" value="#05070c"><span class="val" id="bgColorVal"></span></div>
       <div class="row"><label for="ringAlpha">Circle</label><input autocomplete="off" type="range" id="ringAlpha" min="0" max="100" step="1" value="10"><span class="val" id="ringAlphaVal"></span></div>
-      <div class="row check"><label for="gpu">GPU renderer</label><input autocomplete="off" type="checkbox" id="gpu" aria-describedby="gpuNote"></div>
+      <div class="row check"><label for="gpu">GPU renderer</label><input autocomplete="off" type="checkbox" id="gpu" checked aria-describedby="gpuNote"></div>
       <p class="note" id="gpuNote">Draws the stage with WebGL, on the graphics card. It is kept in this browser and is no part of a link. Saved files are the same either way.<strong id="gpuNone" hidden> Not available here just now, so the stage is drawn the usual way.</strong></p>
     </div>
 
@@ -1199,7 +1199,7 @@ var Gpu = (function () {
   // The GPU renderer, for the stage alone: what is saved is always draw()'s. gpuDraw is null
   // while the 2D canvas draws, which it does wherever WebGL2 is missing, fails or is lost.
   var glCv = document.getElementById('gl');
-  var gpuWanted = false, gpuMade = null, gpuDraw = null;
+  var gpuWanted = true, gpuMade = null, gpuDraw = null;
   function startGpu() {
     if (gpuWanted && !gpuMade) {
       try { gpuMade = Gpu.on(glCv); } catch (e) {}
@@ -1209,7 +1209,6 @@ var Gpu = (function () {
     $('gpuNone').hidden = !gpuWanted || !!gpuDraw;
     if (W) render();
   }
-  function setGpu(on) { gpuWanted = $('gpu').checked = on; startGpu(); }
   glCv.addEventListener('webglcontextlost', function (e) {
     e.preventDefault();  // or it is never given back
     gpuMade = null;
@@ -1644,7 +1643,7 @@ var Gpu = (function () {
     if (saved.c && typeof saved.c === 'object') chosen = fillControls(saved.c);
     if (saved.fps != null && setSelect('expFps', saved.fps)) chosen.fps = true;
     if (saved.size != null && setSelect('expSize', saved.size)) chosen.size = true;
-    if (typeof saved.gpu === 'boolean') { setGpu(saved.gpu); chosen.gpu = true; }
+    if (typeof saved.gpu === 'boolean') { gpuWanted = $('gpu').checked = saved.gpu; chosen.gpu = true; }
   }
 
   // The address is a link to the look on the stage. The history entry of the person's own
@@ -1805,7 +1804,7 @@ var Gpu = (function () {
   });
   $('expFps').addEventListener('change', function () { choose('fps'); });
   $('expSize').addEventListener('change', function () { choose('size'); });
-  $('gpu').addEventListener('change', function () { setGpu($('gpu').checked); choose('gpu'); });
+  $('gpu').addEventListener('change', function () { gpuWanted = $('gpu').checked; startGpu(); choose('gpu'); });
 
   var hintTimer = null;
   function setPresentation(on) {
@@ -1849,6 +1848,7 @@ var Gpu = (function () {
   }
   begin();
   readAddress();
+  startGpu();
   if (lessMotion) setPlaying(false);
   requestAnimationFrame(frame);
   fit();
