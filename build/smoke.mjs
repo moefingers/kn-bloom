@@ -11,7 +11,7 @@
 //   4. each Save button makes a file: pressed, it hands the browser a
 //      download, and the status line says "Saved" with that file's name;
 //   5. the GPU renderer draws what the 2D canvas does: paused, the stage is
-//      pictured with the switch off and on, and the two hardly differ.
+//      pictured with the switch on and off, and the two hardly differ.
 //      Where Chrome has no WebGL2 at all, the page must say so instead.
 //
 // What it does not see: whether the animation looks right, what a saved file
@@ -214,11 +214,12 @@ async function compareRenderers(send) {
     return { x, y, width, height, scale: 1 };
   })()`);
   const picture = async () => (await send('Page.captureScreenshot', { format: 'png', clip })).data;
-  const usual = await picture();
-  const none = await run(`(async () => { document.getElementById('gpu').click(); await ${settle}; return !document.getElementById('gpuNone').hidden; })()`);
+  const none = await run("!document.getElementById('gpuNone').hidden");
+  const byGpu = await picture();
+  await run(`(async () => { document.getElementById('gpu').click(); await ${settle}; })()`);
   const webgl2 = await run("!!document.createElement('canvas').getContext('webgl2')");
   const apart = await run(`(async () => {
-    const [a, b] = await Promise.all(${JSON.stringify([usual, await picture()])}.map(async (data) => {
+    const [a, b] = await Promise.all(${JSON.stringify([await picture(), byGpu])}.map(async (data) => {
       const image = new Image();
       image.src = 'data:image/png;base64,' + data;
       await image.decode();
