@@ -30,6 +30,7 @@ const BASE = {
 const LOOKS = [
   {},
   { maxN: 24 },
+  { minN: 94, maxN: 96 },
   { maxN: 1 },
   { maxN: 1, turnPause: 0 },
   { minN: 5, maxN: 5, seamN: 5 },

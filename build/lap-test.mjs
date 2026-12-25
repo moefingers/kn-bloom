@@ -20,7 +20,7 @@ const DEFAULTS = {
   moveMs: 650, birthMs: 175, stepPause: 0, turnPause: 600, fadeMs: 300,
   easing: 'elastic', elasticAmp: 1, elasticDecay: 10,
 };
-const RANGES = [[1, 1], [1, 2], [1, 7], [3, 6], [23, 24], [24, 24]];
+const RANGES = [[1, 1], [1, 2], [1, 7], [3, 6], [95, 96], [96, 96]];
 const ENDS = [{ reverse: true, loop: false }, { reverse: false, loop: true }, { reverse: true, loop: true }, { reverse: false, loop: false }];
 const MOTIONS = [
   { easing: 'inout' }, { easing: 'linear' }, { easing: 'in' }, { easing: 'out' }, { easing: 'overshoot' }, { easing: 'elastic' },

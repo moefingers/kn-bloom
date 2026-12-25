@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Up to 96 points,** where the most was 24.
+- **Copy the moving SVG's address.** A button under Save moving SVG copies the address that answers with this look.
 - **GPU renderer.** The stage is drawn with WebGL2 on the graphics card, the same picture as before. A switch under Stage goes back to the 2D canvas, which also takes over where WebGL2 is missing. Saved files are unchanged.
 - **Links that carry a look.** The address keeps up with the settings (`?maxN=12&easing=linear`), so copying it shares the figure on screen. A look opened from a link leaves your stored settings alone until you change something; then it becomes yours. The usual look keeps the plain address.
 - **The figure alone.** `view=stage` in a link fills the window with the figure and shows no controls, to embed it or to use it as a wallpaper. `Esc` leads to the whole page.

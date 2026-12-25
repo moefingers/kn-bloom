@@ -175,7 +175,7 @@ var Link = (function () {
   // Each number's least, most and step, as its slider has them. The two opacities are in
   // percent there and in a link, and fractions in the settings.
   var NUMBERS = {
-    minN: [1, 24, 1], maxN: [1, 24, 1], seamN: [1, 24, 1],
+    minN: [1, 96, 1], maxN: [1, 96, 1], seamN: [1, 96, 1],
     moveMs: [100, 4000, 50], birthMs: [50, 2000, 25],
     stepPause: [0, 3000, 50], turnPause: [0, 5000, 50], fadeMs: [0, 2000, 50],
     elasticAmp: [0, 4, 0.1], elasticDecay: [2, 20, 0.5],
@@ -279,9 +279,9 @@ var Link = (function () {
       </div>
       <div class="row"><label for="moveMs">Move time</label><input autocomplete="off" type="range" id="moveMs" min="100" max="4000" step="50" value="650"><span class="val" id="moveMsVal"></span></div>
       <div class="row"><label for="birthMs">Birth time</label><input autocomplete="off" type="range" id="birthMs" min="50" max="2000" step="25" value="175"><span class="val" id="birthMsVal"></span></div>
-      <div class="row"><label for="minN">Min points</label><input autocomplete="off" type="range" id="minN" min="1" max="24" step="1" value="1"><span class="val" id="minNVal"></span></div>
-      <div class="row"><label for="maxN">Max points</label><input autocomplete="off" type="range" id="maxN" min="1" max="24" step="1" value="7"><span class="val" id="maxNVal"></span></div>
-      <div class="row"><label for="seamN">Loop seam</label><input autocomplete="off" type="range" id="seamN" min="1" max="24" step="1" value="1"><span class="val" id="seamNVal"></span></div>
+      <div class="row"><label for="minN">Min points</label><input autocomplete="off" type="range" id="minN" min="1" max="96" step="1" value="1"><span class="val" id="minNVal"></span></div>
+      <div class="row"><label for="maxN">Max points</label><input autocomplete="off" type="range" id="maxN" min="1" max="96" step="1" value="7"><span class="val" id="maxNVal"></span></div>
+      <div class="row"><label for="seamN">Loop seam</label><input autocomplete="off" type="range" id="seamN" min="1" max="96" step="1" value="1"><span class="val" id="seamNVal"></span></div>
       <div class="row"><label for="seamDir">Seam heads</label>
         <select autocomplete="off" id="seamDir">
           <option value="1">Up (increment)</option>
@@ -374,10 +374,13 @@ var Link = (function () {
         <button class="btn" id="saveMoving" aria-describedby="saveNote">Save moving SVG</button>
       </div>
       <div class="btnrow">
+        <button class="btn" id="copyMoving" aria-describedby="saveNote">Copy the moving SVG’s address</button>
+      </div>
+      <div class="btnrow">
         <button class="btn" id="saveStill" aria-describedby="saveNote">Save still SVG</button>
         <button class="btn" id="savePng" aria-describedby="saveNote">Save PNG</button>
       </div>
-      <p class="note" id="saveNote"><strong id="noteWait" hidden>These wait for the export to finish or be cancelled. </strong>The moving SVG is the whole lap, sharp at any size, for web pages. The still SVG and the PNG are this moment; the PNG takes the size above.<strong id="noteLeft" hidden></strong><strong id="noteSlow" hidden> With more than 16 points the moving SVG plays unevenly in many browsers.</strong></p>
+      <p class="note" id="saveNote"><strong id="noteWait" hidden>These wait for the export to finish or be cancelled. </strong>The moving SVG is the whole lap, sharp at any size, for web pages; its address answers with the same lap, to show it without a file of your own. The still SVG and the PNG are this moment; the PNG takes the size above.<strong id="noteLeft" hidden></strong><strong id="noteSlow" hidden></strong></p>
     </div>
 
     <div class="group">
@@ -924,10 +927,9 @@ var Gpu = (function () {
         gl.uniform1i(chord.at.part, part);
         gl.uniform1i(chord.at.newest, newest);
         gl.bindVertexArray(paired);
-        // One color's chords are one stroke: where they cross, it is no stronger.
-        gl.blendEquation(mode === 2 ? gl.MAX : gl.FUNC_ADD);
+        // One color's chords are one stroke: mode 2 draws them whole, so that where they cross it is
+        // no stronger, and where two each cover a part of a pixel they cover more of it.
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pairs.length / 2);
-        gl.blendEquation(gl.FUNC_ADD);
       }
       function layDown(t, paint) {
         target(null);
@@ -1040,7 +1042,7 @@ var Gpu = (function () {
 
   // The glow of the blended chords, in one pass: each chord in its glow's color on a
   // layer, and the layer drawn once, blurred. A shadow for each chord is a blur for
-  // each, 276 of them at 24 points. A shadow of 14 is a blur of 7.
+  // each, 4,560 of them at 96 points. A shadow of 14 is a blur of 7.
   var glowCv = null;
   function drawChordGlow(g, pts, c, fade, blur) {
     if (!glowCv) glowCv = document.createElement('canvas');
@@ -1342,7 +1344,7 @@ var Gpu = (function () {
     // Greyed out for the pointer, the keyboard and a screen reader alike.
     document.querySelectorAll('.panel .group:not(.export-group)').forEach(function (g) { g.inert = on; });
     expBtn.disabled = on;
-    ['saveMoving', 'saveStill', 'savePng'].forEach(function (id) { $(id).disabled = on; });
+    ['saveMoving', 'copyMoving', 'saveStill', 'savePng'].forEach(function (id) { $(id).disabled = on; });
     $('noteWait').hidden = !on;
     expProg.hidden = !on;
   }
@@ -1472,6 +1474,17 @@ var Gpu = (function () {
                more: ' One lap, ' + (lap.ms / 1000).toFixed(1) + 's' + (lap.loops ? ', looping.' : '.') };
     });
   });
+  // Where lap.svg answers with this look's moving SVG, for a page opened from disk too.
+  $('copyMoving').addEventListener('click', async function () {
+    if (exporting) return;
+    var address = Link.write(new URL('lap.svg', document.querySelector('link[rel=canonical]').href).href, cfg, null);
+    try {
+      await navigator.clipboard.writeText(address);
+      setStatus('Copied ' + address);
+    } catch (e) {  // not allowed, or no clipboard here
+      setStatus('Not copied: the browser didn\u2019t allow it. The address is ' + address);
+    }
+  });
   $('saveStill').addEventListener('click', function () {
     saveFile(function () { return { blob: svgBlob(Figure.still(cfg, shown, squareSide(), lookLink())), name: momentName() + '.svg' }; });
   });
@@ -1488,7 +1501,10 @@ var Gpu = (function () {
     var left = [cfg.showCount && 'the point count', cfg.highlightNew && 'the newest point\u2019s mark'].filter(Boolean);
     $('noteLeft').hidden = !left.length;
     $('noteLeft').textContent = left.length ? ' The SVGs leave out ' + left.join(' and ') + '; the PNG and the WebP show ' + (left.length > 1 ? 'them.' : 'it.') : '';
-    $('noteSlow').hidden = Lap.hiOf(cfg) < 17;
+    var most = Lap.hiOf(cfg);
+    $('noteSlow').hidden = most < 17;
+    $('noteSlow').textContent = most < 37 ? ' With more than 16 points the moving SVG plays unevenly in many browsers.' :
+      ' With this many points the moving SVG shows only a few frames a second. A WebP loop plays smoothly, but a whole lap can be hundreds of megabytes: raise Min points for a shorter one.';
   }
 
   expBtn.addEventListener('click', function () { doExport(); });

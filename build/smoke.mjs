@@ -10,6 +10,7 @@
 //      addresses stay inside the file);
 //   4. each Save button makes a file: pressed, it hands the browser a
 //      download, and the status line says "Saved" with that file's name;
+//      the copy button leaves lap.svg's address there;
 //   5. the GPU renderer draws what the 2D canvas does: paused, the stage is
 //      pictured with the switch on and off, and the two hardly differ.
 //      Where Chrome has no WebGL2 at all, the page must say so instead.
@@ -187,11 +188,19 @@ async function visit(chrome, address, folder) {
     } while (Date.now() < until && !(downloads.length > before && said.includes(downloads[before])));
     saves.push({ id, said, file: downloads[before] });
   }
+  // Then the copy button. Chrome may refuse a page it runs unseen the clipboard; the address is said either way.
+  let copied = null;
+  if (readOut) {
+    await send('Runtime.evaluate', { expression: "document.getElementById('copyMoving')?.click()", userGesture: true }).catch(() => {});
+    await wait(300);
+    const { result } = await send('Runtime.evaluate', { expression: "document.getElementById('expStatus')?.textContent", returnByValue: true }).catch(() => ({}));
+    copied = result?.value ?? '';
+  }
   const gpu = readOut ? await compareRenderers(send) : null;
   await wait(WATCH_MS);
 
   // The first request is the page itself.
-  return { slider, readOut, saves, gpu, errors, requests: requests.slice(1) };
+  return { slider, readOut, saves, copied, gpu, errors, requests: requests.slice(1) };
 }
 
 // Pause, picture the stage as each renderer draws it, and let the page compare the two.
@@ -238,7 +247,7 @@ async function compareRenderers(send) {
 }
 
 // Report what is wrong with a visit.
-function judge({ slider, readOut, saves, gpu, errors, requests }) {
+function judge({ slider, readOut, saves, copied, gpu, errors, requests }) {
   if (!slider || readOut !== `${slider}ms`) {
     fail(
       `the page's script did not run to the end of its set-up: #moveMsVal reads "${readOut ?? ''}", expected "${slider ?? '?'}ms". ` +
@@ -252,6 +261,9 @@ function judge({ slider, readOut, saves, gpu, errors, requests }) {
         'Look at its click handler in index.html: it must reach download() and setStatus(). ' +
         'A second function of the same name in the same scope silently replaces the first; if the button changed its id, update SAVES in build/smoke.mjs',
     );
+  }
+  if (copied !== null && !/^(Copied|Not copied: .*) https:\/\/\S+\/lap\.svg$/.test(copied)) {
+    fail(`pressing #copyMoving left the status line at "${copied}", which should end with the address of the usual look's lap.svg. Look at its click handler in index.html`);
   }
   if (gpu && gpu.none === gpu.webgl2) {
     fail(
@@ -267,7 +279,7 @@ function judge({ slider, readOut, saves, gpu, errors, requests }) {
     fail(`the page asked for ${requests.length} address(es) outside itself; embed each in index.html, or take it out:\n  ${requests.join('\n  ')}`);
   }
   if (!process.exitCode) {
-    console.log(`[smoke] ok — the page runs (move time reads ${readOut}), its ${saves.length} Save buttons each made a file, ${gpu.webgl2 ? `the GPU renderer draws the same picture (${gpu.mean.toFixed(2)} of 255 apart)` : 'the GPU renderer says it has no WebGL2'}, no console error, no request`);
+    console.log(`[smoke] ok — the page runs (move time reads ${readOut}), its ${saves.length} Save buttons each made a file, the copy button names the address, ${gpu.webgl2 ? `the GPU renderer draws the same picture (${gpu.mean.toFixed(2)} of 255 apart)` : 'the GPU renderer says it has no WebGL2'}, no console error, no request`);
   }
 }
 
