@@ -214,10 +214,16 @@ var Link = (function () {
   }
 
   // The address on page of the look c: page itself for the usual one. view is null, or
-  // 'stage' for an address that shows the figure alone.
+  // 'stage' for an address that shows the figure alone. The seam is the one in use: the
+  // settings may keep one that the range of points now leaves out, for when it widens again.
   function write(page, c, view) {
-    var parts = [];
-    for (var k in DEFAULTS) if (textOf(k, c[k]) !== textOf(k, DEFAULTS[k])) parts.push(k + '=' + textOf(k, c[k]));
+    function inRange(seam) { return Math.max(c.minN, Math.min(c.maxN, seam)); }
+    var parts = [], now = {}, usual = {}, k;
+    for (k in DEFAULTS) { now[k] = c[k]; usual[k] = DEFAULTS[k]; }
+    now.seamN = inRange(c.seamN);
+    usual.seamN = inRange(DEFAULTS.seamN);
+    if (now.seamN === c.minN || now.seamN === c.maxN) now.seamDir = usual.seamDir;  // an end has only one way out
+    for (k in DEFAULTS) if (textOf(k, now[k]) !== textOf(k, usual[k])) parts.push(k + '=' + textOf(k, now[k]));
     if (view) parts.push('view=' + view);
     return parts.length ? page + '?' + parts.join('&') : page;
   }
@@ -238,6 +244,7 @@ var Link = (function () {
       if (v !== undefined) c[key] = v;
     }
     c.minN = Math.min(c.minN, c.maxN);
+    c.seamN = Math.min(c.seamN, c.maxN);
     return named || view ? { c: c, view: view } : null;
   }
 
