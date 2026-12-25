@@ -1,7 +1,7 @@
 # Kₙ Bloom
 
 One `index.html` that draws an animated complete graph on a canvas, with an animated-WebP exporter.
-A small Node build embeds its fonts into `dist/index.html`, which Vercel serves at https://kn-bloom.recanon.com/, and GitHub Pages too. The README has the details.
+A small Node build embeds its fonts into `dist/index.html`, which Vercel serves at https://kn-bloom.recanon.com/. The old address on GitHub Pages only forwards there (`pages/index.html`). The README has the details.
 
 ## Rules
 - The app is one `index.html` and stays one: no framework, no bundler, no dependency in the page.
